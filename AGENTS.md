@@ -1,7 +1,7 @@
 # AGENTS.md - Hop
 
 - Project: `/home/aidem1262/Proyectos/Hop` in WSL (`wsl -d Ubuntu-24.04 -u aidem1262`), every command under `timeout`.
-- "Hop" is a provisional name.
+- "Hop" is a provisional name. The three apps share one version: `deck/package.json`, `android/app/build.gradle.kts`, and in `pc/` `package.json` and `src-tauri/Cargo.toml`.
 - No AI attribution in commits or pull requests. Code, comments and documents in English; the interface in en and es: Spanish when the system's first language is Spanish of any country, English for all the others. Every text goes in both.
 
 ## Structure
@@ -52,6 +52,8 @@ npx tauri build                                           # target/release/bundl
 To try the window without a second device nor the network: a debug build (`cargo build --features tauri/custom-protocol`) with
 `HOP_TEST=<folder>`, and `cargo run --example peer -- <folder>` as the other device, at 127.0.0.2. `HOP_TEST_BLUETOOTH=1` adds the real Bluetooth, and
 `HOP_TEST_LANGUAGE=en` (or `es`) stands for the language of Windows.
+For a release, build the installer with `RUSTFLAGS='--remap-path-prefix=C:\Users\NAME=~'`: without it, the program has the
+builder's user folder in its messages.
 `hop.log`, next to the lists of the app, says what went wrong since it started.
 
 - Against the Python side: `python3 deck/tests/peer.py PORT` in WSL and `HOP_PEER=PORT` for Gradle. Start a new peer for each run.
