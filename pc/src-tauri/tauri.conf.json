@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hop",
+  "identifier": "io.github.aidem12.hop",
+  "build": { "beforeDevCommand": "npm run dev", "beforeBuildCommand": "npm run build", "devUrl": "http://localhost:1430", "frontendDist": "../dist" },
+  "app": {
+    "windows": [],
+    "security": { "csp": "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true, "targets": ["nsis"], "icon": ["icons/icon.ico"], "publisher": "Aidem12", "shortDescription": "Send files between a PC, a phone and a Steam Deck",
+    "windows": { "nsis": { "installMode": "perMachine", "installerIcon": "icons/icon.ico", "languages": ["English", "Spanish"], "installerHooks": "installer.nsh" } }
+  }
+}
