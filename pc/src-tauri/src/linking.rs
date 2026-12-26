@@ -283,6 +283,9 @@ impl Service {
                     return;             // the person left, or the other device started by itself
                 }
                 thread::sleep(AGAIN);
+                if !this.linking.closed(turn) {
+                    return;             // or did it now: another try would show its code there for nothing
+                }
             };
             if let Err(error) = &result {
                 log(format_args!("linking: {error}"));
