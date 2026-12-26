@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use x509_parser::prelude::FromDer;
 
 /// Accepts only these certificates, or any one when there is no list: then the six digits prove it afterwards.
@@ -99,7 +99,14 @@ struct Pieces<'a>(&'a TcpStream, usize);
 
 impl Write for Pieces<'_> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        self.0.write(&data[..data.len().min(self.1)])
+        let data = &data[..data.len().min(self.1)];
+        let began = Instant::now();
+        let count = self.0.write(data)?;
+        // When there was room for only a part, Linux says so once the time is over, and not that it is over.
+        if count < data.len() && self.0.write_timeout()?.is_some_and(|time| began.elapsed() >= time) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(count)
     }
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
