@@ -135,8 +135,7 @@ pub fn log(text: impl std::fmt::Display) {
     use std::io::Write;
     eprintln!("hop: {text}");
     if let Some(file) = &mut *LOG.lock().unwrap() {
-        let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        let _ = writeln!(file, "{:02}:{:02}:{:02} {text}", time.wHour, time.wMinute, time.wSecond);
+        let _ = writeln!(file, "{} {text}", crate::system::clock());
     }
 }
 
@@ -471,11 +470,11 @@ impl Service {
         }
     }
 
-    /// Sends one received file to the Recycle Bin and takes it off the list. The window has asked the person.
+    /// Sends one received file to the Recycle Bin or the trash and takes it off the list. The window has asked the person.
     pub fn delete(&self, id: &str, name: &str) -> Result<()> {
         let (path, time) = self.received_path(id, name)?;
         match library::still_received(&path, time) {
-            Some(true) => library::recycle(&path)?,
+            Some(true) => crate::system::recycle(&path)?,
             Some(false) => return hop("replaced"),
             None => {}
         }

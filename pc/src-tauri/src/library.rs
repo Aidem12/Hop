@@ -1,20 +1,12 @@
-//! The files of this computer: safe names, free room, the Recycle Bin and pictures.
+//! The files of this computer: safe names, what was received and pictures.
+use crate::system;
 use crate::wire::{hop, printable, Error, Result};
-use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Read};
-use std::os::windows::ffi::OsStrExt;
+use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use windows::core::PCWSTR;
-use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN};
-use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
 
 const LARGEST_PICTURE: u64 = 60 * 1024 * 1024;
-
-fn wide(text: &OsStr) -> Vec<u16> {
-    text.encode_wide().chain([0]).collect()
-}
 
 /// The name without its extension, and the extension with its dot.
 pub fn split(name: &str) -> (&str, &str) {
@@ -61,23 +53,18 @@ pub fn unique_name(folder: &Path, name: &str) -> String {
     candidate
 }
 
-pub fn free_space(folder: &Path) -> io::Result<u64> {
-    let mut free = 0;
-    unsafe { GetDiskFreeSpaceExW(PCWSTR(wide(folder.as_os_str()).as_ptr()), Some(&mut free), None, None) }?;
-    Ok(free)
-}
-
-pub fn hide(folder: &Path) {
-    let _ = unsafe { SetFileAttributesW(PCWSTR(wide(folder.as_os_str()).as_ptr()), FILE_ATTRIBUTE_HIDDEN) };
-}
-
-/// Whether Windows is in Spanish, of any country; every other language gets English.
+/// Whether the system is in Spanish, of any country; every other language gets English.
 pub fn in_spanish() -> bool {
     #[cfg(debug_assertions)]
     if let Ok(language) = std::env::var("HOP_TEST_LANGUAGE") {
         return language == "es";
     }
-    (unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() }) & 0x3ff == 0x0a
+    system::in_spanish()
+}
+
+/// Whether opening it could run it: then it is only shown in its folder.
+pub fn runs(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| system::PROGRAMS.contains(&ext.to_string_lossy().to_lowercase().as_str()))
 }
 
 pub fn now() -> u64 {
@@ -87,22 +74,7 @@ pub fn now() -> u64 {
 /// Whether the file is still the one that was received at that time, and not one that took its name later. None when it is gone.
 pub fn still_received(path: &Path, received: u64) -> Option<bool> {
     let info = fs::symlink_metadata(path).ok()?;
-    let made = info.created().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    Some(info.is_file() && made <= received + 60)
-}
-
-/// To the Recycle Bin.
-pub fn recycle(path: &Path) -> Result<()> {
-    let mut from = wide(path.as_os_str());
-    from.push(0);                   // a list of names, with another zero at its end
-    let mut job = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16, ..Default::default()
-    };
-    if unsafe { SHFileOperationW(&mut job) } != 0 || fs::symlink_metadata(path).is_ok() {
-        return hop("not_deleted");
-    }
-    Ok(())
+    Some(info.is_file() && system::made(&info)? <= received + 60)
 }
 
 /// The picture in a file, by its first bytes; an error when it is not one that the window can show.

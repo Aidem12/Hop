@@ -258,7 +258,9 @@ impl Service {
         let Some(address) = &near.bluetooth else { return hop("unreachable") };
         self.bluetooth.bond(address).map_err(|error| { self.bluetooth.trouble(&error); Error::Hop("not_bonded".into()) })?;
         let mut link = Link::to_pair(self.bluetooth.open_new(address)?, PAIR)?;
-        Ok((pairing::ask(&mut link, &self.me, &confirm)?, false))
+        let peer = pairing::ask(&mut link, &self.me, &confirm)?;
+        thread::sleep(Duration::from_secs(1));          // closing at once can lose the last answer, which is on its way
+        Ok((peer, false))
     }
 
     fn link_with(self: &Arc<Self>, near: Near) -> Result<()> {

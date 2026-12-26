@@ -1,6 +1,6 @@
 # Hop
 
-Send files between an **Android phone**, a **Windows PC** and a **Steam Deck**: over WiFi, and over Bluetooth when WiFi does
+Send files between an **Android phone**, a **Windows or Linux PC** and a **Steam Deck**: over WiFi, and over Bluetooth when WiFi does
 not answer. Any two of them, in both directions. No accounts, no cloud and no internet: the files go straight from one device to
 the other.
 
@@ -29,6 +29,7 @@ Download the file for each device from the [releases](https://github.com/Aidem12
 | Device | File | How |
 | --- | --- | --- |
 | Windows 10 or 11 | `Hop-vX.Y.Z-setup.exe` | Run it. It asks for administrator rights to add a firewall rule: only Hop, only its port and only the local network. It is not signed, so Windows may warn about it: **More info → Run anyway**. |
+| Linux, 64 bits (x86) | `Hop-vX.Y.Z-x86_64.AppImage` | One file for any distribution of 2022 or later. Allow running it (**Properties → Executable**, or `chmod +x`) and open it. See [Linux](#linux). |
 | Android 11 or later | `Hop-vX.Y.Z.apk` | Open it and allow installing apps from that source. |
 | Steam Deck | `Hop-vX.Y.Z.zip` | Install [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader). Then, in Decky: **Settings → Developer → Install Plugin from ZIP**. |
 
@@ -45,6 +46,16 @@ settings (⋮) of the other device and press **Prepare Bluetooth** while that de
 both. Bluetooth is much slower than WiFi: it is meant for a few megabytes.
 
 On the PC, closing or minimizing the window leaves only Hop's icon in the tray, ready to receive; a click on it opens the window.
+
+### Linux
+
+- If your system has a firewall, open Hop's port for the local network. With `ufw`:
+  `sudo ufw allow from 192.168.0.0/16 to any port 47321`. With `firewalld` (Fedora):
+  `sudo firewall-cmd --permanent --add-port=47321/tcp --add-port=47321/udp && sudo firewall-cmd --reload`.
+  Even so, the firewall can hide the other devices when searching over WiFi: then start the linking on the other one.
+- Closing the window leaves Hop in the tray. GNOME only shows a tray with an extension; without it, open Hop again to see the window.
+- If it says that FUSE is missing, install `libfuse2`, or open it with `--appimage-extract-and-run`.
+- On a Steam Deck use the plugin, not this file: the two cannot receive at the same time.
 
 ## Safety
 
@@ -64,6 +75,8 @@ On the PC, closing or minimizing the window leaves only Hop's icon in the tray, 
 **Tested** on one Steam Deck, one phone (Android 13) and one PC (Windows 11): linking and sending over WiFi, and small files between the phone
 and the Deck over Bluetooth. Not tested yet on real devices: linking over Bluetooth, sending from the PC to the Deck, and
 losing WiFi in the middle of a transfer (it is covered by the automatic tests).
+The Linux app has not been used on a real computer yet: the automatic tests open it on Ubuntu, Fedora and Arch, and link and send with the code of
+the Deck over the network and over a simulated Bluetooth.
 
 ## Development
 
@@ -71,7 +84,7 @@ losing WiFi in the middle of a transfer (it is covered by the automatic tests).
 | --- | --- |
 | `deck/` | Decky plugin: Python, TypeScript and React |
 | `android/` | Android app: Kotlin and Jetpack Compose |
-| `pc/` | Windows app: Rust, Tauri and Preact |
+| `pc/` | Windows and Linux app: Rust, Tauri and Preact |
 | `docs/protocol.md` | The protocol that the three speak |
 
 See [AGENTS.md](AGENTS.md) for the structure, the rules, and how to build and test each one, and

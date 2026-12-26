@@ -3,7 +3,8 @@
 //! - Nothing leaves the folder and nothing is overwritten: see library.rs.
 //! - Files arrive in a hidden folder and move to their place only when complete and checked.
 //! - A cut connection keeps what arrived, so the same transfer goes on where it was.
-use crate::library::{free_space, hide, safe_name, unique_name};
+use crate::library::{safe_name, unique_name};
+use crate::system::{free_space, hide};
 use crate::tls::Link;
 use crate::wire::*;
 use ring::digest::{Context, SHA256};
@@ -11,7 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -93,7 +94,7 @@ impl Incoming {
 
     fn cut(&self) {
         if let Some(socket) = &*self.socket.lock().unwrap() {
-            let _ = socket.shutdown(Shutdown::Both);
+            crate::system::cut(&socket);
         }
     }
 }

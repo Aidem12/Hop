@@ -1,7 +1,7 @@
 # Hop for Steam Deck
 
 A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin to send files between the Steam Deck, an Android phone and a
-Windows PC from Gaming Mode: over WiFi, and over Bluetooth when WiFi does not answer. No accounts and no internet.
+Windows or Linux PC from Gaming Mode: over WiFi, and over Bluetooth when WiFi does not answer. No accounts and no internet.
 
 The other device needs Hop too. The apps, the instructions and the source are in <https://github.com/Aidem12/Hop>.
 

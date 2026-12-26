@@ -14,9 +14,9 @@
   `bluetooth.py` and `rfcomm.py` (Bluetooth, through a helper run by the system's Python: Decky's has no Bluetooth sockets; `bluetoothctl` sends the signal and pairs).
 - `android/`: native Kotlin and Compose app. `core/` is the protocol and has nothing of Android; `data/` is keys, files, WiFi,
   Bluetooth and the service; `Hop.kt` is the shared state; `ui/` the screens.
-- `pc/`: Tauri 2 app for Windows that stays in the tray. `src-tauri/src/` is the protocol in Rust, with a thread for each connection
-  and nothing of the window (`service.rs` is the shared state, `linking.rs` the link screen, `bluetooth.rs` everything of Windows'
-  Bluetooth); `main.rs` connects it with the window, the tray and the notices. `src/` is the window (Preact), which asks for `state`.
+- `pc/`: Tauri 2 app for Windows and Linux that stays in the tray. `src-tauri/src/` is the protocol in Rust, with a thread for each connection
+  and nothing of the window (`service.rs` is the shared state, `linking.rs` the link screen, `bluetooth.rs` the Bluetooth);
+  what depends on the system is in `system/` and `bluetooth/`, with a `windows.rs` and a `linux.rs` that offer the same functions (BlueZ over D-Bus on Linux); `main.rs` connects it with the window, the tray and the notices. `src/` is the window (Preact), which asks for `state`.
   `installer.nsh` adds the firewall rule: only the local network, only port 47321.
 
 ## Rules
@@ -51,10 +51,14 @@ npx tauri build                                           # target/release/bundl
 
 To try the window without a second device nor the network: a debug build (`cargo build --features tauri/custom-protocol`) with
 `HOP_TEST=<folder>`, and `cargo run --example peer -- <folder>` as the other device, at 127.0.0.2. `HOP_TEST_BLUETOOTH=1` adds the real Bluetooth, and
-`HOP_TEST_LANGUAGE=en` (or `es`) stands for the language of Windows.
+`HOP_TEST_LANGUAGE=en` (or `es`) stands for the language of the system.
 For a release, build the installer with `RUSTFLAGS='--remap-path-prefix=C:\Users\NAME=~'`: without it, the program has the
 builder's user folder in its messages.
 `hop.log`, next to the lists of the app, says what went wrong since it started.
+
+The Linux app is built by GitHub: `.github/workflows/linux.yml` runs the same tests on Linux, builds the AppImage (`appimage` in the
+run's files) and opens it on three distributions (`pc/tests/open.sh`). `pc/tests/bluetooth/run.py` tries the Bluetooth of Linux with two simulated
+controllers, against the Python side of the Deck and as a phone. Some of GitHub's machines cannot simulate it: the run says so in a warning; run that job again.
 
 - Against the Python side: `python3 deck/tests/peer.py PORT` in WSL and `HOP_PEER=PORT` for Gradle. Start a new peer for each run.
   Without `HOP_PEER` that test is skipped.

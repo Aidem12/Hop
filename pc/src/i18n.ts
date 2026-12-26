@@ -1,4 +1,4 @@
-// User-facing text, in the language of Windows. Without a translation, English is used.
+// User-facing text, in the language of the system. Without a translation, English is used.
 import type { Use } from "./api";
 
 const en = {
@@ -75,6 +75,9 @@ const es: Strings = {
 const locale = (window as { hopSpanish?: boolean }).hopSpanish ?? /^es\b/i.test(navigator.language) ? "es" : "en";
 document.documentElement.lang = locale;
 export const t: Strings = locale === "es" ? es : en;
+if (/Linux/.test(navigator.userAgent)) Object.assign(t, locale === "es"
+  ? { removeBody: "Se va a la papelera de esta PC.", autostart: "Iniciar al entrar en la sesión", errors: { ...t.errors, not_deleted: "No se pudo enviar a la papelera." } }
+  : { removeBody: "It goes to this PC's trash.", autostart: "Start when you log in", errors: { ...t.errors, not_deleted: "It could not be sent to the trash." } });
 export const errorText = (code: unknown) => t.errors[String(code)] ?? t.unknown;
 
 /** "6.8 MB" / "350 KB" */

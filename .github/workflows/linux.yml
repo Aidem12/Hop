@@ -1,0 +1,114 @@
+name: Linux
+on:
+  push:
+    branches: [main]
+    paths: ["pc/**", "deck/backend/**", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PACKAGES: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf file
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            pc/src-tauri/target
+          key: test-${{ hashFiles('pc/src-tauri/Cargo.lock') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq $PACKAGES > /dev/null
+      - run: npm ci --silent && npm run build
+      - run: cargo test --locked --test devices --no-run && cargo build --locked --example peer
+        working-directory: pc/src-tauri
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            pc/src-tauri/target
+          key: test-${{ hashFiles('pc/src-tauri/Cargo.lock') }}
+      - name: Tests, also against the Python side of the Deck
+        working-directory: pc/src-tauri
+        run: |
+          python3 -u ../../deck/tests/peer.py 48900 > /tmp/peer.log 2>&1 &
+          until grep -q ready /tmp/peer.log; do sleep .2; done
+          HOP_PEER=48900 cargo test --locked --test devices || { cat /tmp/peer.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: peer
+          path: pc/src-tauri/target/debug/examples/peer
+  bluetooth:
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: peer, path: pc/src-tauri/target/debug/examples }
+      - run: |
+          chmod +x pc/src-tauri/target/debug/examples/peer
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bluez bluez-test-tools dbus python3-venv libwebkit2gtk-4.1-0 libayatana-appindicator3-1 > /dev/null
+          python3 -m venv /tmp/bumble && /tmp/bumble/bin/pip install -q bumble cryptography
+          # Not every machine of GitHub has a kernel with Bluetooth: then run it again.
+          sudo modprobe -a hci_vhci rfcomm && echo "RADIO=1" >> "$GITHUB_ENV" || echo "::warning::This machine has no Bluetooth to simulate: not tested"
+      - name: Bluetooth, simulated
+        if: env.RADIO
+        run: sudo timeout 420 /tmp/bumble/bin/python pc/tests/bluetooth/run.py || { sudo journalctl -u bluetooth --no-pager | tail -30; sudo dmesg | grep -i blue | tail; exit 1; }
+  # The oldest system that is still supported: what is built on it runs on the newer ones.
+  appimage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            pc/src-tauri/target
+          key: appimage-${{ hashFiles('pc/src-tauri/Cargo.lock') }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq $PACKAGES > /dev/null
+      - run: npm ci --silent
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: pc/src-tauri/target/release/bundle/appimage/*.AppImage
+  open:
+    needs: appimage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu, image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq xvfb dbus dbus-x11 xdotool imagemagick libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core" }
+          - { name: fedora, image: "fedora:latest", install: "dnf install -y -q xorg-x11-server-Xvfb dbus-daemon xdotool ImageMagick mesa-libGL mesa-libEGL mesa-libgbm mesa-dri-drivers fontconfig dejavu-sans-fonts" }
+          - { name: arch, image: "archlinux:latest", install: "pacman -Syu --noconfirm --quiet xorg-server-xvfb dbus xdotool imagemagick mesa fontconfig ttf-dejavu shared-mime-info" }
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: appimage }
+      - run: ${{ matrix.install }} > /dev/null
+      - run: bash pc/tests/open.sh *.AppImage window.png
+        env: { LANG: "${{ matrix.name == 'arch' && 'es_MX.UTF-8' || 'en_US.UTF-8' }}" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "window-${{ matrix.name }}", path: window.png }

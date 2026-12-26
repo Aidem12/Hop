@@ -330,6 +330,19 @@ fn reads_what_a_deck_sends() {
     assert!(hop::bluetooth::near_of(&beacon[..18], 1).is_none() && hop::bluetooth::near_of(&[0; 19], 1).is_none());
 }
 
+/// On Linux, Hop reads by itself on which channel a phone has it.
+#[cfg(target_os = "linux")]
+#[test]
+fn finds_the_channel_of_a_phone() {
+    // A list with one service: L2CAP, then RFCOMM on channel 7.
+    let answer = [0x35, 0x11, 0x35, 0x0f, 0x09, 0x00, 0x04, 0x35, 0x0a, 0x35, 0x03, 0x19, 0x01, 0x00, 0x35, 0x03, 0x19, 0x00, 0x03];
+    assert_eq!(hop::bluetooth::channel_in(&answer), None);
+    let answer = [0x35, 0x13, 0x35, 0x11, 0x09, 0x00, 0x04, 0x35, 0x0c, 0x35, 0x03, 0x19, 0x01, 0x00, 0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x07];
+    assert_eq!(hop::bluetooth::channel_in(&answer), Some(7));
+    assert_eq!(hop::bluetooth::channel_in(&answer[..20]), None);
+    assert_eq!(hop::bluetooth::channel_in(&[0x35]), None);
+}
+
 #[test]
 fn names() {
     for (name, safe) in [("../../x.txt", "_.._x.txt"), ("C:\\a", "C__a"), ("con", "_con"), ("NUL.txt", "_NUL.txt"), ("com1.log", "_com1.log"), ("común.txt", "común.txt"),

@@ -46,9 +46,9 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// The folder is in the user's profile, which other people of the computer cannot read.
     pub fn load(folder: &Path, name: &str, kind: &'static str) -> io::Result<Identity> {
         fs::create_dir_all(folder)?;
+        crate::system::keep_private(folder)?;
         let (cert_path, key_path) = (folder.join("device.crt"), folder.join("device.key"));
         let read = || -> Option<(Vec<u8>, Vec<u8>)> {
             let key = pem::parse(fs::read_to_string(&key_path).ok()?).ok()?;

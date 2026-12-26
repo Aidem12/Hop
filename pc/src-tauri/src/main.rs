@@ -3,9 +3,9 @@
 
 use hop::receive::Status;
 use hop::service::{start_log, Service, Settings};
-use hop::{library, network};
+use hop::{library, network, system};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -60,19 +60,13 @@ fn clear(hop: Hop) {
     hop.clear()
 }
 
-/// What Windows would run is only shown in its folder.
-fn runs(path: &Path) -> bool {
-    const PROGRAMS: [&str; 24] = ["exe", "com", "scr", "pif", "bat", "cmd", "msi", "msp", "msix", "appx", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "jar", "reg", "lnk", "url", "cpl"];
-    path.extension().is_some_and(|ext| PROGRAMS.contains(&ext.to_string_lossy().to_lowercase().as_str()))
-}
-
 #[tauri::command(async)]
 fn open_received(app: AppHandle, hop: Hop, id: &str, name: &str, folder: bool) -> Answer<()> {
     let (path, _) = hop.received_path(id, name).map_err(code)?;
     if !path.exists() {
         return Err("not_found".into());
     }
-    if folder || runs(&path) { app.opener().reveal_item_in_dir(path) } else { app.opener().open_path(path.to_string_lossy(), None::<&str>) }.map_err(|_| "io".into())
+    if folder || library::runs(&path) { app.opener().reveal_item_in_dir(path) } else { app.opener().open_path(path.to_string_lossy(), None::<&str>) }.map_err(|_| "io".into())
 }
 
 #[tauri::command(async)]
@@ -132,7 +126,7 @@ fn notices(hop: Hop, on: Option<bool>) -> Answer<bool> {
     Ok(hop.notices())
 }
 
-/// Whether Hop starts with Windows; `on` changes it.
+/// Whether Hop starts with the computer; `on` changes it.
 #[tauri::command(async)]
 fn autostart(app: AppHandle, on: Option<bool>) -> bool {
     let auto = app.autolaunch();
@@ -194,15 +188,20 @@ fn notify(app: &AppHandle, way: &str, status: &Status, name: &str) {
 
 /// Where the certificate and the lists are. While testing, HOP_TEST says another folder and only this computer is used.
 fn settings(app: &AppHandle) -> tauri::Result<Settings> {
-    let name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".into());
+    let name = system::computer_name().unwrap_or_else(|| "PC".into());
     #[cfg(debug_assertions)]
     if let Some(folder) = std::env::var_os("HOP_TEST").map(PathBuf::from) {
         return Ok(Settings { name, kind: "pc", downloads: folder.join("Downloads"), folder, port: 48500, host: Some("127.0.0.1"), bluetooth: std::env::var_os("HOP_TEST_BLUETOOTH").is_some() });
     }
-    Ok(Settings { name, kind: "pc", folder: app.path().app_local_data_dir()?.join("hop"), downloads: app.path().download_dir()?, port: network::PORT, host: None, bluetooth: true })
+    Ok(Settings { name, kind: "pc", folder: app.path().app_local_data_dir()?.join("hop"), downloads: app.path().download_dir().or_else(|_| app.path().home_dir().map(|home| home.join("Downloads")))?, port: network::PORT, host: None, bluetooth: true })
 }
 
 fn main() {
+    // With some graphics cards the window stays blank without this.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
@@ -237,7 +236,8 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Destroyed => window.state::<Arc<Service>>().stop_linking(),
-            // Minimizing leaves only the icon in the tray, as closing does, but keeps what was chosen.
+            // Minimizing leaves only the icon in the tray, as closing does, but keeps what was chosen. Not every Linux has a tray.
+            #[cfg(windows)]
             tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => { let _ = window.hide(); }
             _ => {}
         })

@@ -1,5 +1,6 @@
 //! Sending files over the first route that answers, and over the next one if it stops.
 use crate::receive::Status;
+use crate::service::log;
 use crate::tls::Link;
 use crate::wire::*;
 use ring::digest::{Context, SHA256};
@@ -102,7 +103,10 @@ impl Sending {
                 }
                 match connect().and_then(|link| self.send(link)) {
                     Ok(()) => self.end("done", None),
-                    Err(Error::Net(_)) => continue,
+                    Err(Error::Net(error)) => {
+                        log(format_args!("sending over {name}: {error}"));
+                        continue;
+                    }
                     Err(error) => self.end(if error.code() == "cancelled" { "cancelled" } else { "failed" }, Some(error.code())),
                 }
                 return self.status();

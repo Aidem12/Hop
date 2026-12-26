@@ -4,12 +4,10 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
-use windows::Win32::Networking::WinSock::{select, FD_SET, SOCKET, TIMEVAL};
 use rustls::{CertificateError, ClientConfig, ClientConnection, Connection, DigitallySignedStruct, DistinguishedName, ServerConfig, ServerConnection, SignatureScheme};
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::os::windows::io::AsRawSocket;
 use std::sync::Arc;
 use std::time::Duration;
 use x509_parser::prelude::FromDer;
@@ -93,11 +91,26 @@ fn wrong(error: rustls::Error) -> io::Error {
 pub struct Link {
     tls: Connection,
     sock: Arc<TcpStream>,
+    /// The most that is given to the system at once. Over Bluetooth, Linux waits forever for room for something bigger.
+    piece: usize,
+}
+
+struct Pieces<'a>(&'a TcpStream, usize);
+
+impl Write for Pieces<'_> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.0.write(&data[..data.len().min(self.1)])
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Link {
     fn open(tls: Connection, sock: TcpStream, patience: Duration) -> io::Result<Link> {
-        let mut link = Link { tls, sock: Arc::new(sock) };
+        // A Bluetooth socket has no address of a network.
+        let piece = if sock.peer_addr().is_ok() { 1 << 16 } else { 1 << 12 };
+        let mut link = Link { tls, sock: Arc::new(sock), piece };
         link.patience(patience)?;
         while link.tls.is_handshaking() || link.tls.wants_write() {
             link.tls.complete_io(&mut &*link.sock)?;
@@ -157,9 +170,7 @@ impl Link {
         if self.tls.process_new_packets().map_or(true, |state| state.plaintext_bytes_to_read() > 0) {
             return true;
         }
-        let mut readable = FD_SET { fd_count: 1, ..Default::default() };
-        readable.fd_array[0] = SOCKET(self.sock.as_raw_socket() as _);
-        unsafe { select(0, Some(&mut readable), None, None, Some(&TIMEVAL::default())) != 0 }
+        crate::system::readable(&self.sock)
     }
 
     /// Waits for the other side to close: closing first can lose the last message, above all over Bluetooth.
@@ -195,11 +206,22 @@ impl Read for Link {
     }
 }
 
+/// Not as rustls::Stream does it: when the other side is gone, that one waits several times before it says so.
 impl Write for Link {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        over!(self, write(data))
+        self.flush()?;
+        let count = self.tls.writer().write(data)?;
+        self.flush()?;
+        Ok(count)
     }
     fn flush(&mut self) -> io::Result<()> {
-        over!(self, flush())
+        while self.tls.wants_write() {
+            match self.tls.write_tls(&mut Pieces(&self.sock, self.piece)) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                result => drop(result?),
+            }
+        }
+        Ok(())
     }
 }

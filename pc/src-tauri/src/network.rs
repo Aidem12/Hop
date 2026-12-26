@@ -1,6 +1,7 @@
 //! WiFi: finding devices and connecting to them. See "Finding a device" in docs/protocol.md.
 use crate::identity::{Identity, Peers, KINDS};
 use crate::send::IDLE;
+use crate::system::adapters;
 use crate::tls::Link;
 use crate::wire::*;
 use serde_json::{json, Value};
@@ -8,9 +9,6 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
-use windows::Win32::NetworkManagement::IpHelper::{GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH};
-use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
-use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR, SOCKADDR_IN};
 
 pub const PORT: u16 = 47321;
 const CONNECT: Duration = Duration::from_secs(3);
@@ -21,45 +19,6 @@ pub struct Adapter {
     pub address: Ipv4Addr,
     pub everybody: Ipv4Addr,
     pub gateway: Option<Ipv4Addr>,
-}
-
-unsafe fn address_of(address: *const SOCKADDR) -> Option<Ipv4Addr> {
-    if address.is_null() || (*address).sa_family != AF_INET {
-        return None;
-    }
-    Some(Ipv4Addr::from(u32::from_be((*(address as *const SOCKADDR_IN)).sin_addr.S_un.S_addr)))
-}
-
-pub fn adapters() -> Vec<Adapter> {
-    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
-    let mut size = 32 * 1024u32;
-    let mut found = vec![];
-    for _ in 0..3 {
-        let mut room = vec![0u64; size as usize / 8 + 1];
-        let first = room.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH;
-        unsafe {
-            match GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(first), &mut size) {
-                0 => {}
-                111 => continue,           // it needs more room, and says how much
-                _ => return found,
-            }
-            let mut at = first as *const IP_ADAPTER_ADDRESSES_LH;
-            while let Some(adapter) = at.as_ref() {
-                let mut one = adapter.FirstUnicastAddress;
-                while let Some(item) = one.as_ref() {
-                    if let Some(address) = address_of(item.Address.lpSockaddr).filter(|address| adapter.OperStatus == IfOperStatusUp && !address.is_loopback()) {
-                        let hosts = u32::MAX.checked_shr(item.OnLinkPrefixLength as u32).unwrap_or(0);
-                        let gateway = adapter.FirstGatewayAddress.as_ref().and_then(|gateway| address_of(gateway.Address.lpSockaddr)).filter(|gateway| !gateway.is_unspecified());
-                        found.push(Adapter { address, everybody: Ipv4Addr::from(u32::from(address) | hosts), gateway });
-                    }
-                    one = item.Next;
-                }
-                at = adapter.Next;
-            }
-        }
-        break;
-    }
-    found
 }
 
 /// This device's address in the network, to type it on the other one. The network with a router is the one of the house;
