@@ -315,6 +315,8 @@ class HopTest(unittest.TestCase):
         about = {"id": a.identity.id, "bluetooth": False}
         network.discover(5, [HOST], b.server.port, about=about, wanted=[b.identity.id])
         self.assertLess(time.monotonic() - began, 2)                      # it does not wait once it has them all
+        while not heard and time.monotonic() - began < 5:                 # it answers first, and then takes note
+            time.sleep(.01)
         self.assertEqual(heard, [(a.identity.id, False)])
         with mock.patch.object(network.socket.socket, "sendto") as sent:  # what goes to everybody does not say who asks
             network.discover(.1, [HOST, "255.255.255.255"], b.server.port, about=about, times=1)
