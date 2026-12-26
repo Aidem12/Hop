@@ -1,7 +1,7 @@
 //! Hop with itself, on 127.0.0.x, and with the Python side of the Deck when HOP_PEER says its port.
 use hop::identity::fingerprint;
 use hop::receive::Status;
-use hop::send::{Route, Sending};
+use hop::send::{Route, Sending, IDLE};
 use hop::service::{Service, Settings};
 use hop::tls::Link;
 use hop::wire::{hex, sha256, Error};
@@ -251,6 +251,43 @@ fn a_cut_transfer_goes_on_where_it_was() {
         assert_eq!(sha256(&[&std::fs::read(b.folder.join(name)).unwrap()[..]]), sha256(&[&big[..]]));
     }
     assert_eq!(std::fs::read_dir(b.folder.join("in/.hop-partial")).unwrap().count(), 0);
+}
+
+/// Without WiFi what is sent stays in this computer until there is no more room for it.
+#[test]
+fn notices_soon_that_nothing_gets_out() {
+    let (a, b) = two();
+    link(&a, &b, (true, true));
+    let (service, id, host, port) = (a.service.clone(), b.service.me.id.clone(), b.host, a.port());
+    let (stuck, next) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)));
+    let (since, until) = (stuck.clone(), next.clone());
+    let wifi: Route = ("wifi", Box::new(move || {
+        let door = TcpListener::bind("127.0.0.1:0")?;
+        let ours = TcpStream::connect(door.local_addr()?)?;
+        let (mut near, mut far, since) = (door.accept()?.0, TcpStream::connect((host, port))?, since.clone());
+        let mut back = (far.try_clone()?, near.try_clone()?);
+        thread::spawn(move || {
+            let (mut data, mut left) = ([0; 8192], 2_000_000);
+            while left > 0 {
+                let count = near.read(&mut data).unwrap();
+                far.write_all(&data[..count]).unwrap();
+                left -= count.min(left);
+            }
+            *since.lock().unwrap() = Some(Instant::now());
+            thread::sleep(IDLE * 3);           // open, but nobody reads
+        });
+        thread::spawn(move || { let _ = std::io::copy(&mut back.0, &mut back.1); });
+        Link::to(ours, &service.me, &id, PATIENCE).map_err(Error::Net)
+    }));
+    let other = route(&a, &b, "bluetooth", None, false);
+    let bluetooth: Route = ("bluetooth", Box::new(move || {
+        until.lock().unwrap().get_or_insert_with(Instant::now);
+        (other.1)()
+    }));
+    let end = Sending::new(&b.service.me.id, &[a.file("big.bin", &vec![7; 60_000_000])]).unwrap().run(&[wifi, bluetooth]);
+    assert_eq!((end.state, end.route), ("done", Some("bluetooth")));
+    let took = next.lock().unwrap().unwrap() - stuck.lock().unwrap().unwrap();
+    assert!(took < IDLE + PATIENCE, "{took:?}");          // it waits once, not twice
 }
 
 #[test]
