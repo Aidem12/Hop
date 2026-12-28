@@ -4,7 +4,9 @@
 set -euo pipefail
 app="$(realpath "$1")" installer="$(realpath "$2")" picture="$(realpath -m "$3")"
 HOME="$(mktemp -d)"
-export HOME DISPLAY=:78 WAYLAND_DISPLAY='' LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN=1
+export HOME DISPLAY=:78 WAYLAND_DISPLAY='' LIBGL_ALWAYS_SOFTWARE=1 APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN-1}"
+# Set to nothing, the AppImages are mounted, as on a real system.
+[ -n "$APPIMAGE_EXTRACT_AND_RUN" ] || unset APPIMAGE_EXTRACT_AND_RUN
 unset XDG_DATA_HOME
 Xvfb :78 -screen 0 1000x900x24 > /dev/null 2>&1 &
 screen=$!
@@ -21,8 +23,10 @@ APP="$app" INSTALLER="$installer" PICTURE="$picture" timeout 300 dbus-run-sessio
     started() { owner > /dev/null && [ -n "$(owner)" ] && [ "$(owner)" != "${before:-}" ] && taken; }
     from() { tr "\0" "\n" < "/proc/$(owner)/environ" | grep -qxF "APPIMAGE=$1"; }
     ended() { ! kill -0 "$1" 2>/dev/null; }
-    # The main button is somewhere in the window of the program given: presses down to it until something is there.
-    look() { window=""; for _ in $(seq 60); do window="$(xdotool search --name "^Hop$" 2>/dev/null | grep -vxF "${old:-none}" | tail -1)"; [ -n "$window" ] && break; sleep .5; done; must [ -n "$window" ]; xdotool windowraise "$window"; sleep 5; }
+    # Waits for a window that is not the one of the open Hop, and until it has drawn itself.
+    find() { window="$(xdotool search --onlyvisible --name "^Hop$" 2>/dev/null | grep -vxF "${old:-none}" | tail -1)"; [ -n "$window" ]; }
+    look() { must waits find; sleep 5; must find; xdotool windowraise "$window"; }
+    # The main button is somewhere in the window: presses down to it until it has done its work.
     press() { for y in $(seq 170 15 "$1"); do "${@:2}" && break; xdotool mousemove --window "$window" 220 "$y" click 1; sleep .4; done; }
     copied() { [ -e "$there/version" ]; }
 
@@ -30,7 +34,7 @@ APP="$app" INSTALLER="$installer" PICTURE="$picture" timeout 300 dbus-run-sessio
     "$APP" > "$HOME/said1.txt" 2>&1 & first=$!
     must waits started
     must from "$APP"
-    old="$(xdotool search --name "^Hop$" | tail -1)"
+    look; old="$window"
     mkdir -p "$(dirname "$auto")"; printf "[Desktop Entry]\nName=Hop\nExec=%s --hidden\n" "$APP" > "$auto"
 
     before="$(owner)"
@@ -57,7 +61,7 @@ APP="$app" INSTALLER="$installer" PICTURE="$picture" timeout 300 dbus-run-sessio
     key="$(sha256sum < "$folder/device.key")"
 
     # The installer again: now it has a way to take Hop out too.
-    sleep 1; old="$(xdotool search --name "^Hop$" | tail -1)"
+    old=""; look; old="$window"
     "$INSTALLER" > "$HOME/said3.txt" 2>&1 & third=$!
     look
     import -window root "${PICTURE%.png}-again.png"
@@ -73,7 +77,7 @@ APP="$app" INSTALLER="$installer" PICTURE="$picture" timeout 300 dbus-run-sessio
     must waits ended "$fourth"
     must [ ! -e "$entry" ]
     must [ ! -e "$auto" ]
-    must [ -z "$(find "$HOME/.local/share/icons" -type f)" ]
+    must [ -z "$(command find "$HOME/.local/share/icons" -type f)" ]
     must [ -z "$(owner)" ]
     must [ "$key" = "$(sha256sum < "$folder/device.key")" ]
     echo "Taken out, with what it knew still there"
