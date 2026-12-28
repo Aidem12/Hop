@@ -23,6 +23,8 @@ export type State = {
   name: string; address: string | null; wifi_error: string | null; bluetooth: { ready: boolean; on: boolean };
   peers: Peer[]; sending: Transfer | null; receiving: Transfer[]; recent: Received[]; linking: Linking | null;
 };
+/** What the Linux installer found (install.rs); `installed` is the version there. */
+export type Setup = { remove: boolean; version: string; installed: string | null; offer: "new" | "update" | "changes" | "same" | "older" | null };
 export type Chosen = { path: string; name: string; size: number };
 
 export const api = {
@@ -47,4 +49,8 @@ export const api = {
   notices: (on?: boolean) => invoke<boolean>("notices", { on }),
   turn: (on: boolean) => invoke<void>("turn", { on }),
   autostart: (on?: boolean) => invoke<boolean>("autostart", { on }),
+  install: () => invoke<void>("install"),
+  uninstall: () => invoke<void>("uninstall"),
+  finish: () => invoke<void>("finish"),
+  quit: () => invoke<void>("quit"),
 };

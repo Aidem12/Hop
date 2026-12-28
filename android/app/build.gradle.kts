@@ -16,8 +16,8 @@ android {
         // TLS 1.3 comes with Android 10; 11 is what the other apps ask for.
         minSdk = 30
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.2.2"
+        versionCode = 24
+        versionName = "0.2.3"
     }
 
     buildTypes {

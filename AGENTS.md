@@ -17,6 +17,7 @@
 - `pc/`: Tauri 2 app for Windows and Linux that stays in the tray. `src-tauri/src/` is the protocol in Rust, with a thread for each connection
   and nothing of the window (`service.rs` is the shared state, `linking.rs` the link screen, `bluetooth.rs` the Bluetooth);
   what depends on the system is in `system/` and `bluetooth/`, with a `windows.rs` and a `linux.rs` that offer the same functions (BlueZ over D-Bus on Linux); `main.rs` connects it with the window, the tray and the notices. `src/` is the window (Preact), which asks for `state`.
+  `install.rs` and `src/installer.tsx` are the installer of Linux: Hop's own program, when it is opened from the marked AppImage or with `--uninstall`.
   `installer.nsh` adds the firewall rule: only the local network, only port 47321.
 
 ## Rules
@@ -59,7 +60,8 @@ builder's user folder in its messages.
 `hop.log`, next to the lists of the app, says what went wrong since it started.
 
 The Linux app is built by GitHub: `.github/workflows/linux.yml` runs the same tests on Linux, builds the AppImage (`appimage` in the
-run's files) and opens it on three distributions (`pc/tests/open.sh`). `pc/tests/bluetooth/run.py` tries the Bluetooth of Linux with two simulated
+run's files), makes its installer (`pc/tools/installer.sh`: the same AppImage with a file that marks it) and tries both on three distributions
+(`pc/tests/open.sh`, `pc/tests/install.sh`). `pc/tests/bluetooth/run.py` tries the Bluetooth of Linux with two simulated
 controllers, against the Python side of the Deck and as a phone. Some of GitHub's machines cannot simulate it: the run says so in a warning; run that job again.
 
 - Against the Python side: `python3 deck/tests/peer.py PORT` in WSL and `HOP_PEER=PORT` for Gradle. Start a new peer for each run.

@@ -2,9 +2,10 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as pick } from "@tauri-apps/plugin-dialog";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Chosen, type Linking, type Off, type Peer, type Received, type State, type Transfer, type Use, type Way } from "./api";
+import { api, type Chosen, type Linking, type Off, type Peer, type Received, type Setup, type State, type Transfer, type Use, type Way } from "./api";
 import { errorText, formatBytes, formatDate, linux, t } from "./i18n";
-import { Icon, kindIcon, type IconName } from "./icons";
+import { Go, Icon, kindIcon, type IconName } from "./icons";
+import { Installer } from "./installer";
 import { Ask, isPicture, Thumb, Viewer, type Load } from "./pictures";
 
 const FEW = 4;                 // files that are shown before "See all"
@@ -16,9 +17,6 @@ const Ways = ({ peer }: { peer: Peer }) => <span className="ways">{peer.ways.map
   const text = how === "now" ? t.wayNow[way] : how === "off" ? t.wayOff[way] : t.wayIdle[way];
   return <span key={way} className={`way ${how}`} title={text} role="img" aria-label={text}><Icon name={way} /></span>;
 })}</span>;
-
-const Go = ({ icon, text, main, act, off }: { icon?: IconName; text: string; main?: boolean; act: () => void; off?: boolean }) =>
-  <button className={`go ${main ? "" : "no"}`} disabled={off} onClick={act}>{icon && <Icon name={icon} />}{text}</button>;
 
 const Pill = ({ way }: { way: Way }) => <span className={`pill ${way}`}><Icon name={way} size={14} />{way === "wifi" ? "WiFi" : "Bluetooth"}</span>;
 
@@ -273,4 +271,5 @@ function App() {
 }
 
 addEventListener("contextmenu", event => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); });
-render(<App />, document.getElementById("app")!);
+const setup = (window as { hopInstaller?: Setup }).hopInstaller;
+render(setup ? <Installer {...setup} /> : <App />, document.getElementById("app")!);

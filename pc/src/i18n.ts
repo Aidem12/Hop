@@ -37,6 +37,18 @@ const en = {
     not_bonded: "Bluetooth could not be prepared. Open Link on the other device and try again.", no_address: "The other device did not say its Bluetooth address. Link it again.",
   } as Record<string, string>,
   unknown: "Something went wrong.",
+  setup: {
+    version: (version: string) => `Version ${version}`, there: (version: string, there: string) => `Version ${version} · you have ${there}`,
+    about: {
+      new: "Hop will be in your applications menu. No password is needed.", update: "It takes the place of the one you have. Your linked devices and options stay.",
+      changes: "It is the same version you have, from another build. Your linked devices and options stay.", same: "You already have exactly this one.",
+      older: "You have a newer version. If you go on, you go back to this one.",
+    },
+    closes: "If Hop is open, it closes for a moment.", later: "Afterwards you can delete this file.",
+    does: { new: "Install", update: "Update", changes: "Update", same: "Install again", older: "Install this version" }, installing: "Installing…", removing: "Uninstalling…", ready: "Done. Opening Hop…",
+    remove: "Uninstall", removeTitle: "Uninstall Hop?", removeBody: "The files you received, your linked devices and your options are not deleted.", removed: "Hop was uninstalled.", none: "Hop is not installed.",
+    open: "Hop is still open. Close it and try again.", failed: (why: string) => `It could not be finished: ${why}`,
+  },
 };
 type Strings = typeof en;
 
@@ -75,6 +87,18 @@ const es: Strings = {
     not_bonded: "No se pudo preparar el Bluetooth. Abre Vincular en el otro equipo e inténtalo de nuevo.", no_address: "El otro equipo no dijo su dirección Bluetooth. Vincúlalo de nuevo.",
   },
   unknown: "Algo salió mal.",
+  setup: {
+    version: version => `Versión ${version}`, there: (version, there) => `Versión ${version} · tienes la ${there}`,
+    about: {
+      new: "Hop quedará en tu menú de aplicaciones. No hace falta contraseña.", update: "Reemplaza a la que tienes. Tus equipos vinculados y tus ajustes se quedan.",
+      changes: "Es la misma versión que tienes, de otra compilación. Tus equipos vinculados y tus ajustes se quedan.", same: "Ya tienes instalada justo esta.",
+      older: "Tienes una versión más nueva. Si sigues, volverás a esta.",
+    },
+    closes: "Si Hop está abierto, se cerrará un momento.", later: "Después puedes borrar este archivo.",
+    does: { new: "Instalar", update: "Actualizar", changes: "Actualizar", same: "Instalar de nuevo", older: "Instalar esta versión" }, installing: "Instalando…", removing: "Desinstalando…", ready: "Listo. Abriendo Hop…",
+    remove: "Desinstalar", removeTitle: "¿Desinstalar Hop?", removeBody: "No se borran los archivos que recibiste, ni tus equipos vinculados, ni tus ajustes.", removed: "Hop se desinstaló.", none: "Hop no está instalado.",
+    open: "Hop sigue abierto. Ciérralo e inténtalo de nuevo.", failed: why => `No se pudo terminar: ${why}`,
+  },
 };
 
 // The app says it (main.rs), so that the window, the tray and the notices always agree.

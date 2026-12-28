@@ -1,6 +1,8 @@
 //! Hop for Windows and Linux, without its window: see docs/protocol.md.
 pub mod bluetooth;
 pub mod identity;
+#[cfg(target_os = "linux")]
+pub mod install;
 pub mod library;
 pub mod linking;
 pub mod network;

@@ -144,6 +144,69 @@ fn autostart(app: AppHandle, on: Option<bool>) -> bool {
     auto.is_enabled().unwrap_or(false)
 }
 
+/// The window of the installer or, with `Task::Remove`, the one that takes Hop out. It is the only thing it opens: no service nor tray.
+#[cfg(target_os = "linux")]
+mod installer {
+    use hop::install::{close_open, open, running, Place, Task, VERSION};
+    use serde_json::json;
+
+    type Answer = Result<(), String>;
+
+    fn place() -> Result<Place, String> {
+        Place::of_user().ok_or_else(|| "HOME".into())
+    }
+
+    /// "open" when the Hop in use does not close; otherwise, what the system said.
+    fn alone() -> Answer {
+        if close_open() { Ok(()) } else { Err("open".into()) }
+    }
+
+    #[tauri::command(async)]
+    fn install() -> Answer {
+        let (place, source) = (place()?, running().ok_or("APPIMAGE")?);
+        alone()?;
+        place.install(&source, VERSION).map_err(|error| error.to_string())
+    }
+
+    #[tauri::command(async)]
+    fn uninstall() -> Answer {
+        let place = place()?;
+        alone()?;
+        place.uninstall().map_err(|error| error.to_string())
+    }
+
+    /// The end of the installer: it leaves the installed Hop open.
+    #[tauri::command(async)]
+    fn finish(app: tauri::AppHandle) -> Answer {
+        open(&place()?.app).map_err(|error| error.to_string())?;
+        app.exit(0);
+        Ok(())
+    }
+
+    #[tauri::command]
+    fn quit(app: tauri::AppHandle) {
+        app.exit(0)
+    }
+
+    pub fn run(task: Task, context: tauri::Context) {
+        let there = Place::of_user();
+        let about = json!({
+            "remove": task == Task::Remove, "version": VERSION, "installed": there.as_ref().and_then(Place::installed),
+            "offer": there.as_ref().zip(running()).map(|(place, source)| place.offer(&source, VERSION)),
+        });
+        tauri::Builder::default()
+            .invoke_handler(tauri::generate_handler![install, uninstall, finish, quit])
+            .setup(move |app| Ok(super::window(app.handle(), &format!("window.hopInstaller = {about}"), (440.0, 360.0))?))
+            .run(context)
+            .expect("the installer could not start");
+    }
+}
+
+fn window(app: &AppHandle, script: &str, size: (f64, f64)) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title("Hop").initialization_script(format!("window.hopSpanish = {}; {script}", library::in_spanish())).inner_size(size.0, size.1)
+        .min_inner_size(360.0, size.1.min(520.0)).theme(Some(tauri::Theme::Dark)).background_color(tauri::window::Color(11, 11, 13, 255)).center().build().map(drop)
+}
+
 fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -151,9 +214,7 @@ fn show(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    let result = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title("Hop").initialization_script(format!("window.hopSpanish = {}", library::in_spanish())).inner_size(440.0, 740.0).min_inner_size(360.0, 520.0)
-        .theme(Some(tauri::Theme::Dark)).background_color(tauri::window::Color(11, 11, 13, 255)).center().build();
-    if let Err(error) = result {
+    if let Err(error) = window(app, "", (440.0, 740.0)) {
         hop::service::log(format_args!("window: {error}"));
     }
 }
@@ -208,6 +269,11 @@ fn main() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    if let Some(task) = hop::install::asked() {
+        return installer::run(task, context);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
@@ -247,7 +313,7 @@ fn main() {
             tauri::WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => { let _ = window.hide(); }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Hop could not start")
         // Closing the window leaves Hop in the tray, to receive. Turned off, it has nothing to do there.
         .run(|app, event| match event {

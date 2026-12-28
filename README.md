@@ -29,7 +29,7 @@ Download the file for each device from the [releases](https://github.com/Aidem12
 | Device | File | How |
 | --- | --- | --- |
 | Windows 10 or 11 | `Hop-vX.Y.Z-setup.exe` | Run it. It asks for administrator rights to add a firewall rule: only Hop, only its port and only the local network. It is not signed, so Windows may warn about it: **More info → Run anyway**. |
-| Linux, 64 bits (x86) | `Hop-vX.Y.Z-x86_64.AppImage` | One file for any distribution of 2022 or later. Allow running it (**Properties → Executable**, or `chmod +x`) and open it. See [Linux](#linux). |
+| Linux, 64 bits (x86) | `Hop-vX.Y.Z-Installer-x86_64.AppImage` | For any distribution of 2022 or later. Allow running it (**Properties → Executable**, or `chmod +x`), open it and press **Install**. See [Linux](#linux). |
 | Android 11 or later | `Hop-vX.Y.Z.apk` | Open it and allow installing apps from that source. |
 | Steam Deck | `Hop-vX.Y.Z.zip` | Install [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader). Then, in Decky: **Settings → Developer → Install Plugin from ZIP**. |
 
@@ -49,6 +49,10 @@ On the PC, closing or minimizing the window leaves only Hop's icon in the tray, 
 
 ### Linux
 
+- The installer puts Hop in your applications menu, only for your user and without a password (in `~/.local/opt/hop`). Afterwards you can delete it.
+  **To update**, open the installer of the new version: it closes Hop, changes it and opens it again. Your linked devices and options stay.
+  **To uninstall**, right-click Hop in the menu and choose **Uninstall**, or open the installer again.
+- `Hop-vX.Y.Z-x86_64.AppImage` is the same app with nothing to install: it runs from wherever it is.
 - If your system has a firewall, open Hop's port for the local network. With `ufw`:
   `sudo ufw allow from 192.168.0.0/16 to any port 47321`. With `firewalld` (Fedora):
   `sudo firewall-cmd --permanent --add-port=47321/tcp --add-port=47321/udp && sudo firewall-cmd --reload`.
@@ -84,7 +88,7 @@ one once.
 **Tested** on one Steam Deck, one phone (Android 13) and one PC (Windows 11): linking and sending over WiFi, and small files between the phone
 and the Deck over Bluetooth. Not tested yet on real devices: linking over Bluetooth, sending from the PC to the Deck, and
 losing WiFi in the middle of a transfer (it is covered by the automatic tests).
-The Linux app has not been used on a real computer yet: the automatic tests open it on Ubuntu, Fedora and Arch, and link and send with the code of
+The Linux app has not been used on a real computer yet: the automatic tests install it, open it and take it out on Ubuntu, Fedora and Arch, and link and send with the code of
 the Deck over the network and over a simulated Bluetooth.
 
 ## Development

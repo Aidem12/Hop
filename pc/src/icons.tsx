@@ -27,3 +27,6 @@ export const Icon = ({ name, size = 20 }: { name: IconName; size?: number }) =>
   <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={paths[name]} /></svg>;
 
 export const kindIcon = (kind: string): IconName => kind === "deck" ? "deck" : kind === "pc" ? "computer" : "phone";
+
+export const Go = ({ icon, text, main, act, off }: { icon?: IconName; text: string; main?: boolean; act: () => void; off?: boolean }) =>
+  <button className={`go ${main ? "" : "no"}`} disabled={off} onClick={act}>{icon && <Icon name={icon} />}{text}</button>;

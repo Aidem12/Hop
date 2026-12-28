@@ -27,7 +27,7 @@ jobs:
           key: test-${{ hashFiles('pc/src-tauri/Cargo.lock') }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq $PACKAGES > /dev/null
       - run: npm ci --silent && npm run build
-      - run: cargo test --locked --test devices --no-run && cargo build --locked --example peer
+      - run: cargo test --locked --lib --test devices --no-run && cargo build --locked --example peer
         working-directory: pc/src-tauri
       - if: always()
         uses: actions/cache/save@v4
@@ -41,7 +41,7 @@ jobs:
         run: |
           python3 -u ../../deck/tests/peer.py 48900 > /tmp/peer.log 2>&1 &
           until grep -q ready /tmp/peer.log; do sleep .2; done
-          HOP_PEER=48900 cargo test --locked --test devices || { cat /tmp/peer.log; exit 1; }
+          HOP_PEER=48900 cargo test --locked --lib --test devices || { cat /tmp/peer.log; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,11 +85,18 @@ jobs:
           key: appimage-${{ hashFiles('pc/src-tauri/Cargo.lock') }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq $PACKAGES > /dev/null
       - run: npm ci --silent
-      - run: npx tauri build
+      - run: |
+          rm -rf src-tauri/target/release/bundle
+          npx tauri build
+          sudo apt-get install -y -qq squashfs-tools > /dev/null
+          version=$(node -p 'require("./package.json").version')
+          mkdir ready
+          cp src-tauri/target/release/bundle/appimage/*.AppImage "ready/Hop-v$version-x86_64.AppImage"
+          bash tools/installer.sh "ready/Hop-v$version-x86_64.AppImage" "ready/Hop-v$version-Installer-x86_64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: appimage
-          path: pc/src-tauri/target/release/bundle/appimage/*.AppImage
+          path: pc/ready/*.AppImage
   open:
     needs: appimage
     runs-on: ubuntu-24.04
@@ -98,16 +105,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ubuntu, image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq python3 xvfb dbus dbus-x11 xdotool imagemagick libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core" }
-          - { name: fedora, image: "fedora:latest", install: "dnf install -y -q python3 xorg-x11-server-Xvfb dbus-daemon xdotool ImageMagick mesa-libGL mesa-libEGL mesa-libgbm mesa-dri-drivers fontconfig dejavu-sans-fonts" }
-          - { name: arch, image: "archlinux:latest", install: "pacman -Syu --noconfirm --quiet python xorg-server-xvfb dbus xdotool imagemagick mesa fontconfig ttf-dejavu shared-mime-info" }
+          - { name: ubuntu, image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq python3 procps xvfb dbus dbus-x11 xdotool imagemagick libgl1 libegl1 libgbm1 fontconfig fonts-dejavu-core" }
+          - { name: fedora, image: "fedora:latest", install: "dnf install -y -q python3 procps-ng diffutils dbus-tools xorg-x11-server-Xvfb dbus-daemon xdotool ImageMagick mesa-libGL mesa-libEGL mesa-libgbm mesa-dri-drivers fontconfig dejavu-sans-fonts" }
+          - { name: arch, image: "archlinux:latest", install: "pacman -Syu --noconfirm --quiet python procps-ng diffutils xorg-server-xvfb dbus xdotool imagemagick mesa fontconfig ttf-dejavu shared-mime-info" }
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: appimage }
       - run: ${{ matrix.install }} > /dev/null
-      - run: bash pc/tests/open.sh *.AppImage window.png
+      - run: bash pc/tests/open.sh Hop-v*[0-9]-x86_64.AppImage window.png
+        env: { LANG: "${{ matrix.name == 'arch' && 'es_MX.UTF-8' || 'en_US.UTF-8' }}" }
+      - run: bash pc/tests/install.sh Hop-v*[0-9]-x86_64.AppImage Hop-v*-Installer-x86_64.AppImage window-install.png
         env: { LANG: "${{ matrix.name == 'arch' && 'es_MX.UTF-8' || 'en_US.UTF-8' }}" }
       - if: always()
         uses: actions/upload-artifact@v4
