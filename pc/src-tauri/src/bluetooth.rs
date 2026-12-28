@@ -80,6 +80,10 @@ pub fn text_of(address: u64) -> String {
 pub fn start(service: &Arc<Service>) {
     let service = service.clone();
     thread::spawn(move || loop {
+        if !service.on() {
+            thread::sleep(Duration::from_millis(500));
+            continue;
+        }
         match radio() {
             Ok((address, on)) => {
                 *service.me.bluetooth.lock().unwrap() = Some(address);
@@ -88,7 +92,7 @@ pub fn start(service: &Arc<Service>) {
                     let result = system::take(|| {
                         service.bluetooth.ready.store(true, Ordering::SeqCst);
                         log("Bluetooth ready");
-                    }, |sock, address| service.serve(sock, None, Some(address)));
+                    }, |sock, address| service.serve(sock, None, Some(address)), || service.on());
                     service.bluetooth.ready.store(false, Ordering::SeqCst);
                     if let Err(error) = result {
                         service.bluetooth.trouble(&Error::Net(error));
@@ -97,13 +101,24 @@ pub fn start(service: &Arc<Service>) {
             }
             Err(error) => *service.bluetooth.problem.lock().unwrap() = Some(error),
         }
-        thread::sleep(Duration::from_secs(if service.bluetooth.on() { 10 } else { 3 }));   // off: it can be turned on at any moment
+        let again = Instant::now() + Duration::from_secs(if service.bluetooth.on() { 10 } else { 3 });      // off: it can be turned on at any moment
+        while service.on() && Instant::now() < again {
+            thread::sleep(Duration::from_millis(500));
+        }
     });
 }
 
 impl Bluetooth {
     pub fn new(enabled: bool) -> Bluetooth {
         Bluetooth { enabled, ..Default::default() }
+    }
+
+    /// Waits until nothing listens over Bluetooth, after turning Hop off.
+    pub fn released(&self) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while self.ready.load(Ordering::SeqCst) && Instant::now() < end {
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     pub fn usable(&self) -> bool {

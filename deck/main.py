@@ -72,6 +72,9 @@ class Plugin:
     async def set_notices(self, on):
         return await self._call(self.service.set_notices, on)
 
+    async def set_on(self, on):
+        return await self._call(self.service.set_on, on)
+
     async def forget(self, peer):
         return await self._call(self.service.forget, peer)
 

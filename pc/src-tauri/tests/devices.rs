@@ -8,7 +8,7 @@ use hop::wire::{hex, sha256, Error};
 use hop::{library, network, pairing};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
@@ -288,6 +288,55 @@ fn notices_soon_that_nothing_gets_out() {
     assert_eq!((end.state, end.route), ("done", Some("bluetooth")));
     let took = next.lock().unwrap().unwrap() - stuck.lock().unwrap().unwrap();
     assert!(took < IDLE + PATIENCE, "{took:?}");          // it waits once, not twice
+}
+
+#[test]
+fn turned_off_it_leaves_its_place_to_another() {
+    let (a, b) = two();
+    link(&a, &b, (true, true));
+    let (service, port) = (&b.service, a.port());
+    let ports = || TcpListener::bind((b.host, port)).and_then(|tcp| Ok((tcp, UdpSocket::bind((b.host, port))?)));
+    service.set_notices(false).unwrap();
+    assert!(ports().is_err());
+    for _ in 0..3 {
+        service.set_on(false).unwrap();
+        assert_eq!(service.state(), json!({ "on": false }));
+        drop(ports().unwrap());                                  // free as soon as it returns
+        let settings = Settings { name: "two".into(), kind: "pc", folder: b.folder.join("id"), downloads: b.folder.join("in"), port, host: Some(b.host), bluetooth: false };
+        let again = Service::new(settings, |_, _, _| {}).unwrap();
+        again.start();
+        assert!(!again.on() && !again.notices() && ports().is_ok());
+        service.set_on(true).unwrap();
+        assert_eq!((&service.state()["on"], &service.state()["wifi_error"]), (&json!(true), &json!(null)));
+        assert!(ports().is_err());
+    }
+    let taken = { service.set_on(false).unwrap(); ports().unwrap() };
+    service.set_on(true).unwrap();
+    assert!(service.state()["wifi_error"].is_string());         // the other one is still there
+    drop(taken);
+    service.set_on(false).unwrap();
+    service.set_on(true).unwrap();
+    a.service.send(&service.me.id, vec![a.file("x.bin", b"1")]).unwrap();
+    assert_eq!((a.sent().state, b.received()), ("done", vec!["x.bin".to_string()]));
+}
+
+#[test]
+fn turning_it_off_cancels_what_is_going_on() {
+    for sender in [true, false] {
+        let (a, b) = two();
+        link(&a, &b, (true, true));
+        a.service.send(&b.service.me.id, vec![a.file("big.bin", &vec![7; 300_000_000])]).unwrap();
+        until("the transfer", || b.service.state()["receiving"][0]["done"].as_u64().is_some_and(|done| done > 0));
+        if sender { &a } else { &b }.service.set_on(false).unwrap();
+        until("the end of the receiving", || b.end("received").is_some());
+        // When it is the other one that is turned off, nobody is there to say why, and this one insists for a while.
+        let began = Instant::now();
+        while a.end("sent").is_none() && began.elapsed() < Duration::from_secs(60) {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!((a.sent().state, b.end("received").unwrap().state), (if sender { "cancelled" } else { "failed" }, "cancelled"));
+        assert!(b.received().is_empty());
+    }
 }
 
 #[test]

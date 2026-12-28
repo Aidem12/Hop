@@ -19,7 +19,10 @@ export type Transfer = {
 export type Pairing = null
   | { stage: "search"; found: Found[] } | { stage: "wait"; closed: boolean } | { stage: "code"; code: string; name: string; kind: Kind }
   | { stage: "bluetooth"; code: string } | { stage: "done"; name: string } | { stage: "failed"; error: string };
+/** Turned off, Hop says nothing else. */
+export type Off = { on: false };
 export type State = {
+  on: true;
   name: string; address: string | null; wifi_error: string | null; bluetooth: { ready: boolean; error: string | null };
   peers: Saved[]; sending: Transfer | null; receiving: Transfer[]; recent: { id: string; from: string; names: string[]; way: Way; time: number }[];
   pairing: Pairing; notices: boolean;
@@ -27,7 +30,7 @@ export type State = {
 type Failure = { error: string };
 type Done = { ok: true } | Failure;
 
-export const getState = callable<[], State | Failure>("get_state");
+export const getState = callable<[], State | Off | Failure>("get_state");
 export const listFiles = callable<[Place], { files: File[] } | Failure>("list_files");
 export const preview = callable<[Place, string, boolean], { image: string | null } | Failure>("preview");
 export const remove = callable<[string, string], Done>("delete");
@@ -41,6 +44,7 @@ export const answerPairing = callable<[boolean], Done>("answer_pairing");
 export const stopPairing = callable<[], Done>("stop_pairing");
 export const setUse = callable<[string, Use], Done>("use");
 export const setNotices = callable<[boolean], Done>("set_notices");
+export const setOn = callable<[boolean], Done>("set_on");
 export const forget = callable<[string], Done>("forget");
 
 /** A rejected call (backend restarted) is shown like a backend error. */

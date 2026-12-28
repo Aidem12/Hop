@@ -94,8 +94,8 @@ pub fn open(address: &str, android: bool) -> io::Result<TcpStream> {
     Ok(stream_of(sock))
 }
 
-/// Takes connections until something fails. `ready` is called once it listens.
-pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String)) -> io::Result<()> {
+/// Takes connections until something fails. `ready` is called once it listens. Only Linux offers to turn Hop off, so it is always wanted.
+pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String), _wanted: impl Fn() -> bool) -> io::Result<()> {
     let _ = std::net::UdpSocket::bind("127.0.0.1:0");       // makes Rust start Windows' sockets
     let door = new_socket()?;
     let place = SOCKADDR_BTH { addressFamily: AF_BTH, port: CHANNEL as u32, ..Default::default() };

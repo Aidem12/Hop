@@ -1,5 +1,5 @@
 //! Another device on this computer (127.0.0.2), to try the window: cargo run --example peer -- FOLDER
-//! It says yes to linking. Its orders, one on each line: link, pick (the first one found), close, send FILE..., use WAY, state.
+//! It says yes to linking. Its orders, one on each line: link, pick (the first one found), close, send FILE..., use WAY, on, off, state.
 //! HOP_TEST_BLUETOOTH=1 adds the real Bluetooth.
 use hop::service::{Service, Settings};
 use std::io::BufRead;
@@ -29,6 +29,7 @@ fn main() {
             ["pick"] => println!("{:?}", hop.pick(hop.state()["linking"]["found"][0]["id"].as_str().unwrap_or_default()).is_ok()),
             ["close"] => hop.stop_linking(),
             ["send", ..] => println!("{:?}", hop.send(&peer, words[1..].iter().map(PathBuf::from).collect()).err().map(|error| error.code().to_string())),
+            ["on"] | ["off"] => println!("turned {}: {}", words[0], hop.set_on(words[0] == "on").is_ok()),
             ["use", way] => println!("{:?}", hop.choose(&peer, way).is_ok()),
             _ => println!("{}", hop.state()),
         }

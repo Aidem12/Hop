@@ -4,11 +4,11 @@ import { ReactNode, createElement, useCallback, useEffect, useState } from "reac
 import type { IconType } from "react-icons";
 import {
   IoAdd, IoArrowBack, IoBluetooth, IoCameraOutline, IoCheckmark, IoCheckmarkCircle, IoChevronForward, IoDesktopOutline,
-  IoDocumentOutline, IoEllipsisVertical, IoExpand, IoFolderOutline, IoGameControllerOutline, IoNotificationsOutline, IoPhonePortraitOutline, IoRefresh, IoSwapHorizontal, IoTrashOutline, IoUnlink, IoWifi,
+  IoDocumentOutline, IoEllipsisVertical, IoExpand, IoFolderOutline, IoGameControllerOutline, IoNotificationsOutline, IoPhonePortraitOutline, IoPowerOutline, IoRefresh, IoSwapHorizontal, IoTrashOutline, IoUnlink, IoWifi,
 } from "react-icons/io5";
 import {
-  File, Kind, Pairing, Peer, Place, Saved, State, Transfer, Use, Way, answerPairing, cancel, clear, failed, forget, getState, listFiles,
-  pairWith, remove, search, send, setNotices, setUse, settle, startPairing, stopPairing,
+  File, Kind, Off, Pairing, Peer, Place, Saved, State, Transfer, Use, Way, answerPairing, cancel, clear, failed, forget, getState, listFiles,
+  pairWith, remove, search, send, setNotices, setOn, setUse, settle, startPairing, stopPairing,
 } from "./api";
 import { errorText, formatBytes, formatDate, strings } from "./i18n";
 import { Full, Preview, isPicture } from "./preview";
@@ -152,7 +152,7 @@ function Link({ pairing, address, phone }: { pairing: NonNullable<Pairing>; addr
 export function Panel() {
   const t = strings();
   const visible = useQuickAccessVisible();
-  const [state, setState] = useState<State | null>(null);
+  const [state, setState] = useState<State | Off | null>(null);
   const [tab, setTabState] = useState(kept.tab);
   const [chosen, setChosenState] = useState(kept.chosen);
   const [place, setPlaceState] = useState(kept.place);
@@ -186,6 +186,11 @@ export function Panel() {
   }, [visible, place]);
 
   if (!state) return <div className="hp"><style>{CSS}</style></div>;
+  const run = (work: Promise<object>) => void act(work).then(refresh);
+  if (!state.on) return <div className="hp"><style>{CSS}</style><Focusable>
+    <div className="hp-title">{t.offTitle}</div><div className="hp-note">{t.offBody}</div>
+    <Go text={t.powerOn} icon={IoPowerOutline} main onPress={() => run(setOn(true))} />
+  </Focusable></div>;
   // Until something else is chosen, the latest screenshot is what will be sent; its card shows it.
   const picked = chosen ?? (shot ? [shot] : []);
   const has = (file: File) => picked.some(item => keyOf(item) === keyOf(file));
@@ -193,7 +198,6 @@ export function Panel() {
     const base = chosen ?? (place ? [] : picked);
     setChosen(base.some(item => keyOf(item) === keyOf(file)) ? base.filter(item => keyOf(item) !== keyOf(file)) : [...base, file]);
   };
-  const run = (work: Promise<object>) => void act(work).then(refresh);
   const sendTo = async (peer: Peer) => {
     if (!picked.length) return void toaster.toast({ title: "Hop", body: t.choose });
     if (await act(send(peer.id, picked.map(({ place, id }) => ({ place, id }))))) { kept.last = picked; setChosen(null); }
@@ -209,6 +213,12 @@ export function Panel() {
 
   const erase = (transfer: string, name: string) => showModal(<ConfirmModal strTitle={t.removeTitle(name)} strDescription={t.removeBody}
     strOKButtonText={t.remove} strCancelButtonText={t.cancel} onOK={() => { setOpen(null); run(remove(transfer, name)); }} />);
+
+  const turnOff = () => {
+    const off = () => run(setOn(false));
+    if (!state.receiving.length && !["connecting", "running"].includes(state.sending?.state ?? "")) return off();
+    showModal(<ConfirmModal strTitle={t.turnOffTitle} strDescription={t.turnOffBody} strOKButtonText={t.powerOff} strCancelButtonText={t.cancel} onOK={off} />);
+  };
 
   const link = <Go text={state.peers.length ? t.link : t.linkTitle} icon={IoAdd} main={!state.peers.length} onPress={() => run(startPairing())} />;
   const toSend = () => place ? <>
@@ -246,6 +256,7 @@ export function Panel() {
     {link}
     <Card icon={IoNotificationsOutline} title={t.notices} sub={t.noticesHint} label={state.notices ? t.turnOff : t.turnOn}
       end={<div className={cx("hp-switch", state.notices && "hp-yes")}><i /></div>} onPress={() => run(setNotices(!state.notices))} />
+    <Card icon={IoPowerOutline} title={t.hop} sub={<div style={{ whiteSpace: "normal" }}>{t.hopHint}</div>} label={t.powerOff} end={<div className="hp-switch hp-yes"><i /></div>} onPress={turnOff} />
     {state.wifi_error && <div className="hp-note">{t.noWifi}</div>}
     {!state.bluetooth.ready && state.bluetooth.error !== "starting" && <div className="hp-note">{t.noBluetooth}</div>}
   </>;

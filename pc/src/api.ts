@@ -16,14 +16,17 @@ export type Near = { id: string; name: string; kind: string; address: string | n
 export type Linking =
   | { stage: "search"; found: Near[]; looking: boolean } | { stage: "wait"; closed: boolean } | { stage: "code"; code: string; name: string; kind: string }
   | { stage: "bluetooth"; code: string } | { stage: "done"; name: string; kind: string } | { stage: "failed"; error: string };
+/** Turned off, Hop says nothing else. */
+export type Off = { on: false };
 export type State = {
+  on: true;
   name: string; address: string | null; wifi_error: string | null; bluetooth: { ready: boolean; on: boolean };
   peers: Peer[]; sending: Transfer | null; receiving: Transfer[]; recent: Received[]; linking: Linking | null;
 };
 export type Chosen = { path: string; name: string; size: number };
 
 export const api = {
-  state: () => invoke<State>("state"),
+  state: () => invoke<State | Off>("state"),
   describe: (paths: string[]) => invoke<Chosen[]>("describe", { paths }),
   picture: (path: string) => invoke<ArrayBuffer>("picture", { path }),
   receivedPicture: (id: string, name: string) => invoke<ArrayBuffer>("received_picture", { id, name }),
@@ -42,5 +45,6 @@ export const api = {
   choose: (peer: string, way: Use) => invoke<void>("choose", { peer, way }),
   forget: (peer: string) => invoke<void>("forget", { peer }),
   notices: (on?: boolean) => invoke<boolean>("notices", { on }),
+  turn: (on: boolean) => invoke<void>("turn", { on }),
   autostart: (on?: boolean) => invoke<boolean>("autostart", { on }),
 };

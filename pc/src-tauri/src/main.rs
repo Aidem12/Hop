@@ -126,6 +126,12 @@ fn notices(hop: Hop, on: Option<bool>) -> Answer<bool> {
     Ok(hop.notices())
 }
 
+/// Turns Hop on or off. The window only offers it on Linux.
+#[tauri::command(async)]
+fn turn(hop: Hop, on: bool) -> Answer<()> {
+    hop.set_on(on).map_err(code)
+}
+
 /// Whether Hop starts with the computer; `on` changes it.
 #[tauri::command(async)]
 fn autostart(app: AppHandle, on: Option<bool>) -> bool {
@@ -210,7 +216,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             state, describe, picture, received_picture, send, cancel, clear, open_received, delete_received,
-            start_linking, search, pick, pair_with, answer_linking, stop_linking, prepare, choose, forget, notices, autostart
+            start_linking, search, pick, pair_with, answer_linking, stop_linking, prepare, choose, forget, notices, turn, autostart
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -243,6 +249,9 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("Hop could not start")
-        // Closing the window leaves Hop in the tray, to receive.
-        .run(|_, event| if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event { api.prevent_exit() });
+        // Closing the window leaves Hop in the tray, to receive. Turned off, it has nothing to do there.
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { code: None, api, .. } if app.state::<Arc<Service>>().on() => api.prevent_exit(),
+            _ => {}
+        });
 }

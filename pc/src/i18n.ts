@@ -22,7 +22,10 @@ const en = {
   linkTitle: "Link a device", linkHint: "Open Hop on the other device and choose Link too. It shows up here over WiFi or Bluetooth.", again: "Search again", looking: "Searching…", noneFound: "Nothing found yet.",
   typeIt: "Not in the list? Type its address", address: "Address, like 192.168.1.20", badAddress: "Type an address like 192.168.1.20", connect: "Connect", thisPc: (ip: string) => `This PC: ${ip}`,
   sameNumber: "Is it the same number on the other device?", linkWith: (name: string) => `Link with ${name}`, yes: "Yes, it is the same", no: "No", wait: "Waiting for the other device…", openIt: "Now open Link in Hop on the other device. It goes on by itself.",
-  linked: (name: string) => `${name} is ready`, notLinked: "It was not linked", notices: "Notifications", noticesHint: "When files arrive or finish sending.", autostart: "Start with Windows", autostartHint: "Hop waits in the tray, ready to receive.",
+  linked: (name: string) => `${name} is ready`, notLinked: "It was not linked", notices: "Notifications", noticesHint: "When files arrive or finish sending.", hop: "Hop on", hopHint: "On a Steam Deck, turn it off before going back to Gaming Mode: the plugin and this app cannot be on at the same time.",
+  offTitle: "Hop is off", offBody: "It does not send or receive, and the plugin of a Steam Deck can be used. It stays off until you turn it on here. Closing this window quits Hop.",
+  turnOn: "Turn on", turnOff: "Turn off", turnOffTitle: "Turn Hop off?", turnOffBody: "What is being sent or received now will be cancelled.",
+  autostart: "Start with Windows", autostartHint: "Hop waits in the tray, ready to receive.",
   noBluetooth: "Bluetooth is off or not available: only WiFi will be used.", noWifi: "Hop cannot receive over WiFi: is it open twice?",
   errors: {
     unreachable: "It does not answer over WiFi or Bluetooth. Open Hop on it and wake it up.",
@@ -57,7 +60,10 @@ const es: Strings = {
   linkTitle: "Vincular un equipo", linkHint: "Abre Hop en el otro equipo y elige Vincular también. Aparecerá aquí por WiFi o por Bluetooth.", again: "Buscar de nuevo", looking: "Buscando…", noneFound: "Aún no aparece ninguno.",
   typeIt: "No aparece: escribir su dirección", address: "Dirección, como 192.168.1.20", badAddress: "Escribe una dirección como 192.168.1.20", connect: "Conectar", thisPc: ip => `Esta PC: ${ip}`,
   sameNumber: "¿Sale el mismo número en el otro equipo?", linkWith: name => `Vincular con ${name}`, yes: "Sí, es el mismo", no: "No", wait: "Esperando al otro equipo…", openIt: "Ahora abre Vincular en Hop, en el otro equipo. Sigue solo.",
-  linked: name => `${name} quedó listo`, notLinked: "No se vinculó", notices: "Notificaciones", noticesHint: "Al llegar archivos o terminar un envío.", autostart: "Iniciar con Windows", autostartHint: "Hop espera en la bandeja, listo para recibir.",
+  linked: name => `${name} quedó listo`, notLinked: "No se vinculó", notices: "Notificaciones", noticesHint: "Al llegar archivos o terminar un envío.", hop: "Hop activo", hopHint: "En una Steam Deck, apágalo antes de volver al modo juego: el plugin y esta app no pueden estar activos a la vez.",
+  offTitle: "Hop está apagado", offBody: "No envía ni recibe, y puedes usar el plugin de la Steam Deck. Seguirá apagado hasta que lo enciendas aquí. Al cerrar esta ventana, Hop se cierra.",
+  turnOn: "Encender", turnOff: "Apagar", turnOffTitle: "¿Apagar Hop?", turnOffBody: "Se cancelará lo que se esté enviando o recibiendo.",
+  autostart: "Iniciar con Windows", autostartHint: "Hop espera en la bandeja, listo para recibir.",
   noBluetooth: "El Bluetooth está apagado o no está disponible: solo se usará WiFi.", noWifi: "Hop no puede recibir por WiFi: ¿está abierto dos veces?",
   errors: {
     unreachable: "No responde por WiFi ni por Bluetooth. Abre Hop en ese equipo y despiértalo.",
@@ -75,9 +81,10 @@ const es: Strings = {
 const locale = (window as { hopSpanish?: boolean }).hopSpanish ?? /^es\b/i.test(navigator.language) ? "es" : "en";
 document.documentElement.lang = locale;
 export const t: Strings = locale === "es" ? es : en;
-if (/Linux/.test(navigator.userAgent)) Object.assign(t, locale === "es"
-  ? { removeBody: "Se va a la papelera de esta PC.", autostart: "Iniciar al entrar en la sesión", errors: { ...t.errors, not_deleted: "No se pudo enviar a la papelera." } }
-  : { removeBody: "It goes to this PC's trash.", autostart: "Start when you log in", errors: { ...t.errors, not_deleted: "It could not be sent to the trash." } });
+export const linux = /Linux/.test(navigator.userAgent);
+if (linux) Object.assign(t, locale === "es"
+  ? { removeBody: "Se va a la papelera de esta PC.", noWifi: "Hop no puede recibir por WiFi. Si esto es una Steam Deck, apaga Hop en el plugin, desde el modo juego. Después apaga y enciende este.", autostart: "Iniciar al entrar en la sesión", errors: { ...t.errors, not_deleted: "No se pudo enviar a la papelera." } }
+  : { removeBody: "It goes to this PC's trash.", noWifi: "Hop cannot receive over WiFi. If this is a Steam Deck, turn Hop off in the plugin, in Gaming Mode. Then turn this one off and on.", autostart: "Start when you log in", errors: { ...t.errors, not_deleted: "It could not be sent to the trash." } });
 export const errorText = (code: unknown) => t.errors[String(code)] ?? t.unknown;
 
 /** "6.8 MB" / "350 KB" */

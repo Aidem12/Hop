@@ -23,6 +23,7 @@ LOOK_SECONDS = 5              # how old the list of devices paired with the syst
 BEACON_SECONDS = 1.5
 ANSWER_SECONDS = 4
 INTERVAL = "interval 100 150"    # milliseconds; with the usual 1.28 s a phone that listens only now and then misses it
+STOP_SECONDS = 6
 SHOWN_SECONDS = 170           # the most it stays open to others; the system stops being visible after 180
 COMPANY = "0xffff"            # the one for those that have none
 
@@ -82,6 +83,7 @@ class Bluetooth:
         self.error = "starting"
         self.stopped = threading.Event()
         self.process = None
+        self.keeper = None
         self.beacon = None
         self.beacon_on = False
         self.beacon_error = None
@@ -194,13 +196,19 @@ class Bluetooth:
         self.log(f"Bluetooth pairing: {'accepted' if accepted else 'turned down'}")
 
     def start(self):
-        threading.Thread(target=self._keep, daemon=True).start()
+        self.stopped.clear()
+        self.error = "starting"
+        self.keeper = threading.Thread(target=self._keep, daemon=True)
+        self.keeper.start()
 
     def stop(self):
+        """When it returns, the channel is free for another program."""
         self.show(None)
         self.stopped.set()
         if self.process:
             self.process.terminate()
+        if self.keeper:
+            self.keeper.join(STOP_SECONDS)
 
     def _keep(self):
         while not self.stopped.is_set():

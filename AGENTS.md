@@ -24,6 +24,8 @@
 - No "connected" state in the interface. The icons say which ways are ready, and green is the one a transfer would take now: WiFi
   when the device has just answered over it, or else Bluetooth, once it has answered too. Red is the one that
   cannot be used: turned off on either side or without an answer. Grey is ready, or not known yet. They never stop anybody from sending.
+- The plugin and the Linux app can be on the same Deck, and only one can have the port and the Bluetooth channel. Turned off (`set_on`), Hop leaves
+  both free before it returns, says nothing to anybody and stays so after a restart. The PC app offers it only on Linux.
 - WiFi first; Bluetooth when WiFi does not answer. A cut transfer goes on where it was.
 - Only paired devices send files. Never overwrite, never leave the folder, no partial files in sight.
 - No `root` flag in the plugin.

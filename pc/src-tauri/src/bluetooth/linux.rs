@@ -194,8 +194,8 @@ fn find_channel(address: &str) -> io::Result<u8> {
     Err(none())
 }
 
-/// Takes connections until something fails. `ready` is called once it listens.
-pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String)) -> io::Result<()> {
+/// Takes connections until something fails or it is not `wanted` any more. `ready` is called once it listens.
+pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String), wanted: impl Fn() -> bool) -> io::Result<()> {
     let door = new_socket(libc::SOCK_STREAM, RFCOMM, Duration::ZERO)?;
     #[allow(unused_mut)]
     let mut place = Rfcomm { family: libc::AF_BLUETOOTH as _, address: [0; 6], channel: CHANNEL };      // any adapter
@@ -206,12 +206,17 @@ pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String)) -> io::Result<()
     checked(unsafe { libc::bind(door.as_raw_fd(), &place as *const _ as _, size_of::<Rfcomm>() as _) })?;
     checked(unsafe { libc::listen(door.as_raw_fd(), 4) })?;
     ready();
-    loop {
-        // When the Bluetooth is turned off it says nothing here, so it looks now and then.
+    let mut looked = Instant::now();
+    while wanted() {
         let mut waits = libc::pollfd { fd: door.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         let (mut from, mut size) = (unsafe { zeroed::<Rfcomm>() }, size_of::<Rfcomm>() as libc::socklen_t);
-        match checked(unsafe { libc::poll(&mut waits, 1, 5_000) }) {
-            Ok(0) if radio().is_ok_and(|radio| radio.1) => continue,
+        match checked(unsafe { libc::poll(&mut waits, 1, 500) }) {
+            Ok(0) if looked.elapsed() < super::LOOK => continue,
+            // When the Bluetooth is turned off it says nothing here, so it looks now and then.
+            Ok(0) if radio().is_ok_and(|radio| radio.1) => {
+                looked = Instant::now();
+                continue;
+            }
             Ok(0) => return Err(io::Error::other("turned off")),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
@@ -220,6 +225,7 @@ pub fn take(ready: impl Fn(), each: impl Fn(TcpStream, String)) -> io::Result<()
         let sock = checked(unsafe { libc::accept4(door.as_raw_fd(), &mut from as *mut _ as _, &mut size, libc::SOCK_CLOEXEC) })?;
         each(stream_of(unsafe { OwnedFd::from_raw_fd(sock) }), text_of(from.address.iter().rev().fold(0, |all, &byte| all << 8 | byte as u64)));
     }
+    Ok(())
 }
 
 // Pairing the two systems

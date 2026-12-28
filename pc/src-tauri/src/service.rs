@@ -95,6 +95,9 @@ pub struct Service {
     recent: Mutex<Vec<Recent>>,
     recent_path: PathBuf,
     notices: AtomicBool,
+    on: AtomicBool,
+    /// The threads that listen over WiFi.
+    listening: Mutex<Vec<thread::JoinHandle<()>>>,
     options_path: PathBuf,
     wifi_error: Mutex<Option<String>>,
     asking: AtomicBool,
@@ -150,7 +153,7 @@ impl Service {
         Ok(Arc::new(Service {
             peers: Peers::load(settings.folder.join("peers.json")), me, receiver: Receiver::new(settings.downloads), bluetooth: Bluetooth::new(settings.bluetooth),
             linking: Linking::default(), port: settings.port, everybody: settings.host.is_none(), host: settings.host.unwrap_or("0.0.0.0"), finished: Box::new(finished), near: Mutex::default(), sending: Mutex::default(),
-            recent: Mutex::new(recent), recent_path, notices: AtomicBool::new(options["notices"] != json!(false)), options_path, wifi_error: Mutex::default(), asking: AtomicBool::default(), telling: AtomicBool::default(), connections: AtomicUsize::default(),
+            recent: Mutex::new(recent), recent_path, notices: AtomicBool::new(options["notices"] != json!(false)), on: AtomicBool::new(options["on"] != json!(false)), listening: Mutex::default(), options_path, wifi_error: Mutex::default(), asking: AtomicBool::default(), telling: AtomicBool::default(), connections: AtomicUsize::default(),
         }))
     }
 
@@ -160,8 +163,45 @@ impl Service {
 
     /// Whether to announce the end of the transfers. It is only of this device.
     pub fn set_notices(&self, on: bool) -> Result<()> {
-        write_whole(&self.options_path, &json!({ "notices": on }).to_string())?;
+        self.save_options(on, self.on())?;
         self.notices.store(on, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn save_options(&self, notices: bool, on: bool) -> Result<()> {
+        Ok(write_whole(&self.options_path, &json!({ "notices": notices, "on": on }).to_string())?)
+    }
+
+    pub fn on(&self) -> bool {
+        self.on.load(Ordering::SeqCst)
+    }
+
+    /// Turned off, Hop leaves the port and the Bluetooth channel to another Hop of this computer, like the plugin of a Steam Deck.
+    /// It stays that way until the person turns it on again.
+    pub fn set_on(self: &Arc<Self>, on: bool) -> Result<()> {
+        let mut listening = self.listening.lock().unwrap();
+        if on == self.on() {
+            return Ok(());
+        }
+        self.save_options(self.notices(), on)?;
+        self.on.store(on, Ordering::SeqCst);
+        log(if on { "turned on" } else { "turned off" });
+        if on {
+            *self.near.lock().unwrap() = Near::default();
+            self.listen(&mut listening);
+            return Ok(());
+        }
+        self.stop_linking();
+        if let Some(job) = &*self.sending.lock().unwrap() {
+            job.cancel();
+        }
+        // It wakes the thread that waits for connections.
+        let host = if self.everybody { "127.0.0.1" } else { self.host };
+        if listening.is_empty() || network::open(host, self.port).is_ok() {
+            listening.drain(..).for_each(|thread| drop(thread.join()));
+        }
+        self.receiver.live().iter().for_each(|status| self.receiver.cancel(&status.id, &**self));
+        self.bluetooth.released();
         Ok(())
     }
 
@@ -173,25 +213,36 @@ impl Service {
 
     /// Begins to listen, over WiFi and over Bluetooth.
     pub fn start(self: &Arc<Self>) {
-        match TcpListener::bind((self.host, self.port)).and_then(|tcp| Ok((tcp, UdpSocket::bind((self.host, self.port))?))) {
-            Ok((tcp, udp)) => {
-                let (this, that) = (self.clone(), self.clone());
-                thread::spawn(move || this.accept(tcp));
-                thread::spawn(move || that.answer(udp));
-            }
-            Err(error) => {
-                log(format_args!("WiFi server: {error}"));
-                *self.wifi_error.lock().unwrap() = Some(error.to_string());
-            }
+        if self.on() {
+            self.listen(&mut self.listening.lock().unwrap());
         }
         if self.bluetooth.enabled {
             crate::bluetooth::start(self);
         }
     }
 
+    fn listen(self: &Arc<Self>, listening: &mut Vec<thread::JoinHandle<()>>) {
+        *self.wifi_error.lock().unwrap() = None;
+        match TcpListener::bind((self.host, self.port)).and_then(|tcp| Ok((tcp, UdpSocket::bind((self.host, self.port))?))) {
+            Ok((tcp, udp)) => {
+                let (this, that) = (self.clone(), self.clone());
+                listening.push(thread::spawn(move || this.accept(tcp)));
+                listening.push(thread::spawn(move || that.answer(udp)));
+            }
+            Err(error) => {
+                log(format_args!("WiFi server: {error}"));
+                *self.wifi_error.lock().unwrap() = Some(error.to_string());
+            }
+        }
+    }
+
     fn accept(self: Arc<Self>, tcp: TcpListener) {
         loop {
-            let Ok((sock, from)) = tcp.accept() else {
+            let result = tcp.accept();
+            if !self.on() {
+                return;
+            }
+            let Ok((sock, from)) = result else {
                 thread::sleep(Duration::from_millis(200));
                 continue;
             };
@@ -245,7 +296,8 @@ impl Service {
 
     fn answer(self: Arc<Self>, udp: UdpSocket) {
         let mut data = [0; 512];
-        loop {
+        let _ = udp.set_read_timeout(Some(Duration::from_millis(500)));
+        while self.on() {
             let Ok((size, from)) = udp.recv_from(&mut data) else { continue };
             let Some(question) = network::question(&data[..size]) else { continue };
             let mut about = json!({ "hop": 1, "name": self.me.name, "kind": self.me.kind, "port": self.port });
@@ -361,6 +413,9 @@ impl Service {
 
     /// What the window shows. It asks for it all the time while it is open, and that is what makes Hop look around.
     pub fn state(self: &Arc<Self>) -> Value {
+        if !self.on() {
+            return json!({ "on": false });
+        }
         let peers = self.peers.all();
         let bonded = self.bluetooth.paired();
         let address = if self.everybody { network::own_address() } else { Some(self.host.into()) };
@@ -409,7 +464,7 @@ impl Service {
             shown
         });
         json!({
-            "name": self.me.name, "port": self.port, "address": address, "wifi_error": *self.wifi_error.lock().unwrap(), "bluetooth": self.bluetooth.state(), "peers": shown,
+            "on": true, "name": self.me.name, "port": self.port, "address": address, "wifi_error": *self.wifi_error.lock().unwrap(), "bluetooth": self.bluetooth.state(), "peers": shown,
             "sending": sending, "receiving": receiving, "recent": *self.recent.lock().unwrap(), "linking": self.linking.state(),
         })
     }

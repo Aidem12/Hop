@@ -55,7 +55,16 @@ On the PC, closing or minimizing the window leaves only Hop's icon in the tray, 
   Even so, the firewall can hide the other devices when searching over WiFi: then start the linking on the other one.
 - Closing the window leaves Hop in the tray. GNOME only shows a tray with an extension; without it, open Hop again to see the window.
 - If it says that FUSE is missing, install `libfuse2`, or open it with `--appimage-extract-and-run`.
-- On a Steam Deck use the plugin, not this file: the two cannot receive at the same time.
+
+### Gaming Mode and Desktop Mode on a Steam Deck
+
+The plugin goes on working in Desktop Mode, so it and the Linux app cannot be on at the same time. To use the app there:
+
+1. In Gaming Mode, open the plugin and, in **Devices**, turn off **Hop on**. Then change to Desktop Mode and open the app.
+2. Before going back, turn off **Hop on** in the app, also in **Devices**. In Gaming Mode, turn the plugin on again.
+
+Each one stays off, also after restarting the Deck, until you turn it on in the same place. The two are different devices for the others: link each
+one once.
 
 ## Safety
 

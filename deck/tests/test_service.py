@@ -238,6 +238,60 @@ yes) printf '[agent] Accept pairing (yes/no): ';; esac; done
         self.assertEqual((a.ended[0][1]["state"], b.ended, b.state()["notices"]), ("done", [], False))
         self.assertFalse(Service("phone", self.root / "phone", self.root / "phone" / "settings", port=0).notices)
 
+    def test_turned_off_it_leaves_its_place_to_another(self):
+        a, b = self.service("deck"), self.service("phone")
+        self.link(a, b)
+        self.over(a, b)
+        port, script = b.server.port, self.root / "listen.py"
+        script.write_text(FAKE.replace("ROOT", str(self.root)))
+
+        def ports():
+            with socket.create_server(("0.0.0.0", port)), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                udp.bind(("0.0.0.0", port))
+
+        with mock.patch.object(bluetooth, "SCRIPT", script):
+            b.with_bluetooth = True
+            b.bluetooth.start()
+            self.wait(lambda: b.bluetooth.ready)
+            b.set_notices(False)
+            self.assertRaises(OSError, ports)
+            for _ in range(3):
+                b.set_on(False)
+                self.assertEqual((b.state(), b.bluetooth.ready), ({"on": False}, False))
+                self.assertIsNotNone(b.bluetooth.process.poll())     # what listened over Bluetooth is gone
+                ports()                                              # and the port is free
+                (self.root / "listen").unlink()
+                with mock.patch.object(network, "discover", lambda **_: {}):
+                    again = Service("phone", self.root / "phone", self.root / "phone" / "settings", port=port)
+                    again.start()
+                    self.assertEqual((again.on, again.notices, again.server.sockets), (False, False, []))
+                b.set_on(True)
+                self.wait(lambda: b.bluetooth.ready)
+                self.assertEqual((b.state()["on"], b.wifi_error, b.server.port), (True, None, port))
+        (a.library.folders["downloads"] / "x.bin").write_bytes(b"1")
+        a.send(b.identity.id, [{"place": "downloads", "id": "x.bin"}])
+        self.wait(lambda: a.ended)
+        self.assertEqual(a.ended[0][1]["state"], "done")
+
+    def test_turning_it_off_cancels_what_it_sends(self):
+        self.turn_off_in_the_middle(lambda a, b: a, ("cancelled", "cancelled"))
+
+    def test_turning_it_off_cancels_what_it_receives(self):
+        self.turn_off_in_the_middle(lambda a, b: b, ("failed", "cancelled"))     # nobody is there to say why
+
+    def turn_off_in_the_middle(self, which, states):
+        a, b = self.service("deck"), self.service("phone")
+        self.link(a, b)
+        self.over(a, b)
+        with open(a.library.folders["downloads"] / "big.bin", "wb") as big:
+            big.truncate(3_000_000_000)
+        a.send(b.identity.id, [{"place": "downloads", "id": "big.bin"}])
+        self.wait(lambda: a.sending.status()["done"] > 0 and (b.refresh() or b.receiving))
+        which(a, b).set_on(False)
+        self.wait(lambda: a.ended and b.ended, 30)       # the sender insists for a while
+        self.assertEqual((a.ended[0][1]["state"], b.ended[0][1]["state"]), states)
+        self.assertEqual([path.name for path in b.library.folders["downloads"].iterdir() if path.is_file()], [])
+
     def test_pairing_refused_on_either_side(self):
         for number, answers in enumerate(((True, False), (False, True))):
             a, b = self.service(f"a{number}"), self.service(f"b{number}")

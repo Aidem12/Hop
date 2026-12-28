@@ -2,8 +2,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as pick } from "@tauri-apps/plugin-dialog";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Chosen, type Linking, type Peer, type Received, type State, type Transfer, type Use, type Way } from "./api";
-import { errorText, formatBytes, formatDate, t } from "./i18n";
+import { api, type Chosen, type Linking, type Off, type Peer, type Received, type State, type Transfer, type Use, type Way } from "./api";
+import { errorText, formatBytes, formatDate, linux, t } from "./i18n";
 import { Icon, kindIcon, type IconName } from "./icons";
 import { Ask, isPicture, Thumb, Viewer, type Load } from "./pictures";
 
@@ -130,6 +130,19 @@ function Switch({ text, hint, call }: { text: string; hint: string; call: (on?: 
   </label>;
 }
 
+/** Hop itself. Once it is off, the window only shows how to turn it on. */
+function TurnOff({ busy }: { busy: boolean }) {
+  const [ask, setAsk] = useState(false);
+  const off = () => api.turn(false);
+  return <>
+    <label className="card row switch">
+      <span className="grow">{t.hop}<span className="sub">{t.hopHint}</span></span>
+      <input type="checkbox" checked onChange={event => { event.currentTarget.checked = true; if (busy) setAsk(true); else void off(); }} /><i />
+    </label>
+    {ask && <Ask danger title={t.turnOffTitle} body={t.turnOffBody} yes={t.turnOff} act={off} close={() => setAsk(false)} />}
+  </>;
+}
+
 function DevicesTab({ state, link, options }: { state: State; link: () => void; options: (id: string) => void }) {
   return <>
     {!state.peers.length && <p className="sub">{t.noDevices}</p>}
@@ -138,6 +151,7 @@ function DevicesTab({ state, link, options }: { state: State; link: () => void; 
     {!state.bluetooth.ready && <p className="note">{t.noBluetooth}</p>}
     <Switch text={t.notices} hint={t.noticesHint} call={api.notices} />
     <Switch text={t.autostart} hint={t.autostartHint} call={api.autostart} />
+    {linux && <TurnOff busy={state.receiving.length > 0 || ["connecting", "running"].includes(state.sending?.state ?? "")} />}
   </>;
 }
 
@@ -195,7 +209,7 @@ function Link({ linking, address, phone }: { linking: Linking; address: string |
 }
 
 function App() {
-  const [state, setState] = useState<State | null>(null);
+  const [state, setState] = useState<State | Off | null>(null);
   const [tab, setTab] = useState(0);
   const [device, setDevice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);          // linking only to prepare Bluetooth with a phone that is already saved
@@ -211,7 +225,7 @@ function App() {
       if (!document.hidden) try {
         const now = await api.state();
         setState(now);
-        if (now.linking || now.sending || now.receiving.length) next = 300;
+        if (now.on && (now.linking || now.sending || now.receiving.length)) next = 300;
       } catch (error) { console.error(error); }
       timer = window.setTimeout(look, next);
     };
@@ -235,6 +249,10 @@ function App() {
   }, []);
 
   if (!state) return null;
+  if (!state.on) return <main>
+    <div className="empty"><h1>{t.offTitle}</h1><p className="sub">{t.offBody}</p></div>
+    <Go main icon="power" text={t.turnOn} act={() => void api.turn(true)} />
+  </main>;
   const peer = state.peers.find(one => one.id === device);
   const link = () => { setPhone(false); void api.startLinking(); };
   const jobs = <>{state.sending && <Progress key={state.sending.id} job={state.sending} sent />}{state.receiving.map(job => <Progress key={job.id} job={job} sent={false} />)}</>;

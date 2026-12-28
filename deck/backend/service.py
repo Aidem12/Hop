@@ -45,7 +45,10 @@ class Service:
         self.recent_path = folder / "received.json"
         self.recent = self._read_recent()
         self.options_path = folder / "options.json"
-        self.notices = self._read_notices()
+        options = self._read_options()
+        self.notices, self.on = (options.get(name) is not False for name in ("notices", "on"))
+        self.switching = threading.Lock()
+        self.with_bluetooth = True
         self.told = set()
         self.address = "?"                    # this device's in the network, None without one
         self.heard, self.asked, self.asks = {}, 0, 0      # peer -> when it was last heard over WiFi
@@ -66,12 +69,19 @@ class Service:
         self.lock = threading.Lock()
 
     def start(self, bluetooth_on=True):
+        self.with_bluetooth = bluetooth_on
+        if self.on:
+            self._open()
+
+    def _open(self):
+        self.wifi_error = None
+        self.heard, self.reached, self.asked, self.asks = {}, {}, 0, 0
         try:
             self.server.start()
         except OSError as error:
             self.wifi_error = str(error)
             self.log(f"WiFi server: {error}")
-        if bluetooth_on:
+        if self.with_bluetooth:
             self.identity.bluetooth = bluetooth.own_address()
             self.bluetooth.start()
 
@@ -82,6 +92,24 @@ class Service:
         self.server.stop()
         self.bluetooth.stop()
 
+    def set_on(self, on):
+        """Turned off, Hop leaves the port and the Bluetooth channel to the other Hop of this Deck, the one of Desktop Mode.
+        It stays that way until the person turns it on again."""
+        with self.switching:
+            on = on is True
+            if on == self.on:
+                return
+            self._write_options(on=on)
+            self.on = on
+            self.log(f"Turned {'on' if on else 'off'}")
+            if on:
+                self._open()
+                return
+            self.stop()
+            self.refresh()
+            for transfer in list(self.receiving):
+                self.receiver.cancel(transfer)
+
     def _read_recent(self):
         try:
             items = json.loads(self.recent_path.read_text(encoding="utf8"))
@@ -89,15 +117,19 @@ class Service:
         except (OSError, ValueError, TypeError, AttributeError):
             return []
 
-    def _read_notices(self):
+    def _read_options(self):
         try:
-            return json.loads(self.options_path.read_text(encoding="utf8")).get("notices") is not False
-        except (OSError, ValueError, AttributeError):
-            return True
+            options = json.loads(self.options_path.read_text(encoding="utf8"))
+            return options if isinstance(options, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write_options(self, **changed):
+        write_private(self.options_path, json.dumps({"notices": self.notices, "on": self.on, **changed}))
 
     def set_notices(self, on):
         """Whether to announce the end of the transfers. It is only of this device."""
-        write_private(self.options_path, json.dumps({"notices": on is True}))
+        self._write_options(notices=on is True)
         self.notices = on is True
 
     def _ended(self, direction, status, name):
@@ -188,6 +220,8 @@ class Service:
     # What the panel shows
 
     def state(self):
+        if not self.on:                       # and it does not look around either
+            return {"on": False}
         with self.lock:
             peers = self.peers.all()
             # What arrives comes the way its device connected the last time.
@@ -208,7 +242,7 @@ class Service:
             threading.Thread(target=self._look_near, daemon=True).start()
         self._ask_bluetooth()
         return {
-            "name": self.identity.name, "address": self.address, "wifi_error": self.wifi_error,
+            "on": True, "name": self.identity.name, "address": self.address, "wifi_error": self.wifi_error,
             "bluetooth": {"ready": self.bluetooth.ready, "error": self.bluetooth.error, "problem": self.bluetooth.problem,
                           "beacon": self.bluetooth.beacon_on, "beacon_error": self.bluetooth.beacon_error},
             "peers": [{"id": peer, "name": item["name"], "kind": item["kind"], "last": item.get("last"),

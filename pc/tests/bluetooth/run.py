@@ -166,6 +166,26 @@ def main():
     until("off", lambda: not state(hop)["bluetooth"]["ready"], 25)
     subprocess.run(["bluetoothctl", "power", "on"], check=True)
     until("on again", lambda: state(hop)["bluetooth"]["ready"], 40)
+
+    print("== turned off, it leaves the Bluetooth to the plugin of a Steam Deck")
+
+    def free():
+        with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM) as door:
+            try:
+                door.bind((here, 27))
+                door.listen(1)
+                return True
+            except OSError:
+                return False
+
+    for _ in range(3):
+        assert not free()
+        hop.order("off")
+        hop.wait("turned off: true")
+        assert free() and state(hop) == {"on": False}
+        hop.order("on")
+        hop.wait("turned on: true")
+        until("ready again", lambda: state(hop)["bluetooth"]["ready"], 20)
     for program in (hop, radio, deck, virtual):
         program.stop()
     print("All good")
